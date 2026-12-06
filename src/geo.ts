@@ -175,8 +175,10 @@ export function fmtDistance(km: number): string {
 
 export function fmtWalk(min: number): string {
   if (!Number.isFinite(min)) return "-";
-  if (min < 1) return "1분 이내";
-  if (min < 60) return `${Math.round(min)}분`;
-  const h = Math.floor(min / 60);
-  return h >= 10 ? `${h}시간+` : `${h}시간 ${Math.round(min % 60)}분`;
+  if (min <= 1) return "1분 이내";
+  // 올림: 화면의 "N분"이 단계(3·10·30분)와 어긋나지 않게 한다(10.003분은 "11분", 30분 단계)
+  const m = Math.ceil(min);
+  if (m < 60) return `${m}분`;
+  const h = Math.floor(m / 60);
+  return h >= 10 ? `${h}시간+` : `${h}시간 ${m % 60}분`;
 }

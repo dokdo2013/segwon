@@ -1,0 +1,123 @@
+// 운영 화면 확인: 실제 브라우저(헤드리스 Chromium)로 지도 탭·주소 검색·두 곳 비교·공유 링크 다시 열기를 하고
+// 화면에 나온 글을 docs/UI-CHECK.md 에 그대로 남긴다.
+// 사용: npm i --no-save playwright-core && CHROME=<chromium 경로> node scripts/ui-check.mjs [https://segwon.kr] [출력.md]
+import { writeFileSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const BASE = process.argv[2] || "https://segwon.kr";
+const OUT = process.argv[3] || "docs/UI-CHECK.md";
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+});
+const log = [];
+const fails = [];
+const say = (s = "") => log.push(s);
+const expect = (cond, what) => {
+  if (!cond) fails.push(what);
+  say(`- ${cond ? "통과" : "실패"}: ${what}`);
+};
+
+async function resultBlock(page) {
+  return page.evaluate(() => {
+    const el = document.querySelector("#result");
+    const rows = [...el.querySelectorAll(".rows li, li.row, .row")].slice(0, 5).map((r) => r.innerText.replace(/\s*\n\s*/g, " · "));
+    const head = el.innerText.split("\n").filter(Boolean).slice(0, 4);
+    const foot = document.querySelector("#dataDate")?.closest("footer, .foot, p")?.innerText ?? document.querySelector("#dataDate")?.innerText;
+    const secs = [...el.querySelectorAll("h3")].map((h) => h.innerText.replace(/\s+/g, " "));
+    const lastRow = [...el.querySelectorAll(".rows li")].slice(-1).map((r) => r.innerText.replace(/\s*\n\s*/g, " · "))[0];
+    return { head, rows, secs, lastRow, text: el.innerText, foot };
+  });
+}
+
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+const now = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).slice(0, 16);
+say("# 운영 화면 확인");
+say("");
+say(`- 시각: ${now} KST · 대상: ${BASE} · 모바일 화면 390×844(터치) · 헤드리스 Chromium`);
+say(`- 다시 돌리기: \`npm i --no-save playwright-core && CHROME=<chromium> node scripts/ui-check.mjs\``);
+say("");
+
+// 1) 지도 탭
+await page.goto(BASE, { waitUntil: "networkidle" });
+await page.waitForTimeout(2500);
+const pt = await page.evaluate(() => {
+  for (let y = 120; y < innerHeight; y += 30)
+    for (let x = 20; x < innerWidth; x += 30) if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return [x, y];
+  return null;
+});
+let t0 = Date.now();
+await page.touchscreen.tap(pt[0], pt[1]);
+await page.waitForSelector("#share", { timeout: 20000 });
+let ms = Date.now() - t0;
+let r = await resultBlock(page);
+say("## 1. 지도 탭");
+say("");
+say(`- 탭 좌표(화면) ${pt.join(",")} → 결과까지 ${ms}ms · 주소창: \`${decodeURIComponent(page.url())}\``);
+say(`- 머리글: ${r.head.join(" / ")}`);
+say("- 가까운 순 앞 5개(브랜드 · 지점명 · 도보 · 거리):");
+for (const row of r.rows) say(`  - ${row}`);
+say(`- 구간(지점 수): ${r.secs.join(" / ")}`);
+say(`- 가장 먼 줄: ${r.lastRow}`);
+say(`- 화면 아래: ${r.foot}`);
+expect(/이 곳은 \d+세권/.test(r.text), "'이 곳은 N세권' 표시");
+expect(/\d+(m|km)/.test(r.text) && /\d+분|1분 이내/.test(r.text), "지점 거리와 도보 시간 표시");
+expect(r.secs.some((s) => s.includes("10분")) && r.secs.some((s) => s.includes("30분")), "단계별 구간(3분 초세권·10분 세권·30분) 표시");
+expect(r.secs.some((s) => s.includes("배달 추정")), "30분 구간을 '배달 추정권'으로 표기");
+expect(/데이터 기준 \d{4}-\d{2}-\d{2}/.test(r.foot || ""), "데이터 기준일 표시");
+say("");
+
+// 2) 주소 검색
+await page.fill("#q", "울릉군청");
+await page.press("#q", "Enter");
+await page.waitForSelector("#suggest button", { timeout: 15000 });
+const sug = (await page.locator("#suggest button").first().innerText()).replace(/\n/g, " / ");
+t0 = Date.now();
+await page.locator("#suggest button").first().click();
+await page.waitForFunction(() => document.querySelector("#result")?.innerText.includes("울릉군청"), null, { timeout: 20000 });
+ms = Date.now() - t0;
+r = await resultBlock(page);
+say("## 2. 주소 검색 (울릉군청)");
+say("");
+say(`- 첫 후보: ${sug} → 결과까지 ${ms}ms · 주소창: \`${decodeURIComponent(page.url())}\``);
+say(`- 머리글: ${r.head.join(" / ")}`);
+for (const row of r.rows) say(`  - ${row}`);
+expect(r.text.includes("울릉군청") && /이 곳은 \d+세권/.test(r.text), "검색한 곳의 세권 결과");
+say("");
+
+// 3) 두 곳 비교 + 공유 링크 다시 열기
+const cmpUrl = `${BASE}/?a=37.4979,127.0276&an=강남역&b=35.1796,129.0756&bn=부산시청`;
+await page.goto(cmpUrl, { waitUntil: "networkidle" });
+await page.waitForSelector("#share", { timeout: 20000 });
+r = await resultBlock(page);
+say("## 3. 두 곳 비교 (강남역 vs 부산시청)");
+say("");
+say(`- 머리글: ${r.head.join(" / ")}`);
+const cmpLine = r.text.split("\n").find((l) => l.includes("더 가까운")) || "";
+say(`- ${cmpLine}`);
+expect(/A \d+세권 vs B \d+세권/.test(r.text), "A·B 세권 수 비교");
+await page.click("#share");
+await page.waitForSelector(".sharebox", { timeout: 5000 });
+const shareText = await page.locator(".share-text").innerText();
+const shareUrl = await page.locator("#shareUrl").inputValue();
+say("- 공유 상자 글:");
+for (const l of shareText.split("\n")) say(`  - ${l}`);
+say(`- 공유 링크: \`${decodeURIComponent(shareUrl)}\``);
+const page2 = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+await page2.goto(shareUrl, { waitUntil: "networkidle" });
+await page2.waitForSelector("#share", { timeout: 20000 });
+const again = await resultBlock(page2);
+say(`- 새 창에서 공유 링크 다시 열기: ${again.head.join(" / ")}`);
+expect(again.head.join(" ") === r.head.join(" "), "공유 링크를 새 창에서 열면 같은 비교 결과");
+say("");
+say("## 판정");
+say("");
+say(`- 페이지 오류 ${errors.length}건${errors.length ? ": " + errors.slice(0, 3).join(" ; ") : ""}`);
+say(`- 실패 ${fails.length}건${fails.length ? ": " + fails.join(", ") : ""}`);
+await page.screenshot({ path: OUT.replace(/\.md$/, ".png") }).catch(() => {});
+await browser.close();
+writeFileSync(OUT, log.join("\n") + "\n");
+console.log(log.join("\n"));
+process.exit(fails.length || errors.length ? 1 : 0);

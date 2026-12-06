@@ -11,6 +11,7 @@ import csv
 import datetime as dt
 import glob
 import json
+import math
 import os
 import random
 import statistics
@@ -34,6 +35,51 @@ def sido_of(sido: str, sgg: str) -> str:
     return sido
 
 
+def haversine_m(la1: float, ln1: float, la2: float, ln2: float) -> float:
+    p = math.pi / 180
+    h = math.sin((la2 - la1) * p / 2) ** 2 + math.cos(la1 * p) * math.cos(la2 * p) * math.sin((ln2 - ln1) * p / 2) ** 2
+    return 2 * 6371008.8 * math.asin(math.sqrt(h))
+
+
+def tier_of(walk_min: float):
+    return next((t for t in (3, 10, 30) if walk_min <= t), None)
+
+
+META: dict = {}
+
+
+def check(d: dict, la: float, ln: float) -> list[str]:
+    """API 응답이 화면에 그대로 쓰여도 되는지 검사한다. 문제 목록(빈 목록이면 유효)."""
+    p: list[str] = []
+    if d.get("data_date") != META.get("date"):
+        p.append(f"data_date {d.get('data_date')} != meta {META.get('date')}")
+    brands = d.get("brands") or []
+    if {b["id"] for b in brands} != {b["id"] for b in META.get("brands", [])}:
+        p.append(f"brands {len(brands)} != meta {len(META.get('brands', []))}")
+    labels = {b["id"]: b["label"] for b in META.get("brands", [])}
+    for b in brands:
+        s, dist = b.get("store"), b.get("distance_m")
+        if not s or dist is None:
+            p.append(f"{b['id']}: 지점 없음")
+            continue
+        real = haversine_m(la, ln, s["lat"], s["lng"])
+        if abs(real - dist) > 2 + real * 0.001:
+            p.append(f"{b['id']}: 거리 {dist} != 좌표 계산 {real:.0f}")
+        wm = dist * 1.3 / 67
+        if abs(wm - b["walk_min"]) > 0.15:
+            p.append(f"{b['id']}: 도보 {b['walk_min']} != {wm:.1f}")
+        if b.get("tier") != tier_of(b["walk_min"]):  # 응답에 적힌 도보 분과 단계가 같은 말을 해야 한다
+            p.append(f"{b['id']}: 단계 {b.get('tier')} != 도보 {b['walk_min']}분")
+        if b.get("label") != labels.get(b["id"]):
+            p.append(f"{b['id']}: 별칭 {b.get('label')}")
+    want = sorted(b["label"] for b in brands if b.get("tier") in (3, 10))
+    if sorted(d.get("segwon") or []) != want:
+        p.append("segwon 목록이 3·10분 브랜드와 다름")
+    if sorted(d.get("delivery") or []) != sorted(b["label"] for b in brands if b.get("tier") == 30):
+        p.append("delivery 목록이 30분 브랜드와 다름")
+    return p
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sangga", required=True)
@@ -41,6 +87,8 @@ def main():
     ap.add_argument("--per", type=int, default=12)
     ap.add_argument("--seed", type=int, default=20261207)
     a = ap.parse_args()
+    with urllib.request.urlopen(urllib.request.Request(f"{a.base}/data/meta.json", headers={"User-Agent": "segwon-smoke"}), timeout=30) as r:
+        META.update(json.loads(r.read()))
     rnd = random.Random(a.seed)
     pool: dict[str, list] = {}
     for f in glob.glob(os.path.join(a.sangga, "*.csv")):
@@ -68,9 +116,12 @@ def main():
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "segwon-smoke"}), timeout=30) as r:
                 d = json.loads(r.read())
             ms = (time.time() - t) * 1000
-            ok = len(d.get("brands", [])) > 0 and all(b["store"] for b in d["brands"] if b["id"])
-            return {"name": name, "lat": la, "lng": ln, "ok": ok, "ms": round(ms), "server_ms": d.get("took_ms"),
-                    "segwon": len(d.get("segwon", [])), "nearest_any_m": min((b["distance_m"] for b in d["brands"] if b["distance_m"] is not None), default=None)}
+            problems = check(d, la, ln)
+            near = min((b for b in d["brands"] if b["distance_m"] is not None), key=lambda b: b["distance_m"], default=None)
+            return {"name": name, "lat": la, "lng": ln, "ok": not problems, "problems": problems[:5], "ms": round(ms),
+                    "server_ms": d.get("took_ms"), "segwon": len(d.get("segwon", [])),
+                    "nearest_any_m": near["distance_m"] if near else None,
+                    "nearest_store": near["store"]["name"] if near else None}
         except Exception as e:  # 오류도 기록
             return {"name": name, "lat": la, "lng": ln, "ok": False, "ms": round((time.time() - t) * 1000), "error": str(e)[:200]}
 
@@ -100,12 +151,35 @@ def main():
         f"- 응답 시간(클라이언트, 맥미니→Cloudflare): p50 {summary['ms_p50']}ms · p95 {summary['ms_p95']}ms · 최대 {summary['ms_max']}ms",
         f"- 서버 계산 시간: p50 {summary['server_ms_p50']}ms · p95 {summary['server_ms_p95']}ms",
         "",
-        "| 지역 | 좌표 | 세권 수 | 가장 가까운 지점 | 응답 |",
-        "|---|---|--:|--:|--:|",
+        "- 유효성 검사(좌표마다): 데이터 기준일이 meta와 같음, 브랜드 전부 응답, 지점 좌표로 다시 잰 거리 = 응답 거리, "
+        "도보 분 = 거리×1.3÷67, 단계(3·10·30분)와 세권·배달 추정 목록이 거리와 일치, 별칭이 사전과 같음.",
+        f"- 데이터 기준일 {META.get('date')} · 브랜드 {len(META.get('brands', []))}개",
+        "",
+        "## 시도별",
+        "",
+        "| 시도 | 좌표 | 유효 | 오류 | 응답 p50 | 응답 최대 | 세권 0 | 세권 수 중앙값 |",
+        "|---|--:|--:|--:|--:|--:|--:|--:|",
+    ]
+    groups: dict[str, list] = {}
+    for r in res:
+        groups.setdefault("섬" if r["name"].startswith("섬") else r["name"].split()[0], []).append(r)
+    for g, rs in sorted(groups.items()):
+        good = [r for r in rs if r["ok"]]
+        gm = sorted(r["ms"] for r in good)
+        sw = sorted(r["segwon"] for r in good)
+        lines.append(f"| {g} | {len(rs)} | {len(good)} | {len(rs) - len(good)} | {q(gm, 0.5)}ms | {gm[-1] if gm else '-'}ms | "
+                     f"{sum(1 for r in good if r['segwon'] == 0)} | {q(sw, 0.5)} |")
+        summary.setdefault("by_sido", {})[g] = {"points": len(rs), "ok": len(good), "ms_p50": q(gm, 0.5)}
+    lines += [
+        "",
+        "## 좌표별",
+        "",
+        "| 지역 | 좌표 | 세권 수 | 가장 가까운 지점 | 거리 | 응답 |",
+        "|---|---|--:|---|--:|--:|",
     ]
     for r in res:
         near = "-" if r.get("nearest_any_m") is None else f"{r['nearest_any_m']:,}m"
-        lines.append(f"| {r['name']} | {r['lat']:.4f}, {r['lng']:.4f} | {r.get('segwon', '오류')} | {near} | {r['ms']}ms |")
+        lines.append(f"| {r['name']} | {r['lat']:.4f}, {r['lng']:.4f} | {r.get('segwon', '오류')} | {r.get('nearest_store') or '-'} | {near} | {r['ms']}ms |")
     open(os.path.join(ROOT, "docs", "SMOKE.md"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print(json.dumps(summary, ensure_ascii=False))
     for r in bad[:10]:

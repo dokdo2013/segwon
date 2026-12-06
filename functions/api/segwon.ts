@@ -36,7 +36,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     category: m.brands[r.brand].category,
     tier: r.tier,
     distance_m: Number.isFinite(r.km) ? Math.round(r.km * 1000) : null,
-    walk_min: Number.isFinite(r.walkMin) ? Math.round(r.walkMin * 10) / 10 : null,
+    walk_min: Number.isFinite(r.walkMin) ? Math.ceil(r.walkMin * 10) / 10 : null,
     within: r.within,
     store: r.store && {
       name: r.store.name,

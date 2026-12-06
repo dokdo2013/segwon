@@ -47,6 +47,16 @@ describe("거리·시간", () => {
     expect(fmtWalk(0.5)).toBe("1분 이내");
     expect(fmtWalk(75)).toBe("1시간 15분");
   });
+  it("경계: 표시 분과 단계가 어긋나지 않는다", () => {
+    // 515.4m = 10.0007분 → 30분 단계, 화면도 11분
+    const w = walkMinutes(0.5154);
+    expect(tierOf(w)).toBe(30);
+    expect(fmtWalk(w)).toBe("11분");
+    expect(fmtWalk(9.99)).toBe("10분");
+    expect(tierOf(9.99)).toBe(10);
+    expect(fmtWalk(2.1)).toBe("3분");
+    expect(fmtWalk(119.5)).toBe("2시간 0분");
+  });
 });
 
 describe("최근접 계산", () => {
