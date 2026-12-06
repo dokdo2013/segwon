@@ -113,3 +113,8 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 14px; }
   position: fixed; left: 50%; bottom: 50%; transform: translateX(-50%); z-index: 9;
   background: #000c; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px;
 }
+.sharebox { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 6px 0 10px; background: #fafafa; }
+.share-text { margin: 0 0 8px; white-space: pre-wrap; font: inherit; font-size: 13px; }
+.share-row { display: flex; gap: 6px; }
+.share-row input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 13px; }
+.share-row button { border: 0; background: var(--fg); color: #fff; border-radius: 8px; padding: 8px 12px; font-weight: 700; }
