@@ -1,0 +1,67 @@
+# 몇세권 (segwon.kr)
+
+지도에서 집 위치를 찍으면 **브랜드별로 가장 가까운 지점**과 걸어서 몇 분인지 보여 주고,
+"맥세권·스세권·다세권" 같은 **O세권**을 판정하는 비영리 오픈소스 웹 서비스입니다.
+
+- 서비스: https://segwon.kr
+- 전국 어디든(제주·울릉·백령 포함) 위치를 고르면 60여 개 브랜드의 결과가 나옵니다.
+- 두 위치 비교, 결과 링크 공유, 브랜드 분류별 보기.
+- 광고·회원가입·개인정보 수집 없음.
+
+## 판정 기준
+
+| 단계 | 도보 시간 | 직선거리(약) |
+|---|---|---|
+| 초세권 | 3분 이내 | 155m |
+| 세권 | 10분 이내 | 515m |
+| 배달 추정권 | 30분 이내 | 1.5km |
+
+- 도보 시간 = 직선거리 × 1.3(길 우회 추정) ÷ 분당 67m(신호 대기를 넣은 보수적 속도).
+- "N세권" = 도보 10분 안에 지점이 있는 브랜드 수.
+- 묶음 세권: 편의점 4사 중 하나가 3분 안이면 편세권, 카페는 커세권, 버거는 10분 안이면 버세권 등.
+- 배달 추정권은 거리만 본 추정입니다. 실제 배달 여부는 매장·시간·플랫폼마다 다릅니다.
+- 브랜드 줄임말 사전: [`pipeline/brands.json`](pipeline/brands.json)의 `label`.
+
+## 데이터
+
+- **출처**: 카카오맵 공개 웹 검색 결과. 검색어 하나는 최대 약 500건만 주므로 전국 → 시군구 → 읍면동으로 나눠 모읍니다([`pipeline/collect.py`](pipeline/collect.py)).
+  카카오 장소의 브랜드 필드로 지점을 고르고, 브랜드 필드가 없을 때는 이름+업종이 맞을 때만 넣습니다(주차장·충전소·푸드코트 같은 부속 장소 제외).
+- **원장과 폐점 처리**([`pipeline/build.py`](pipeline/build.py)):
+  - 이번 수집에 보이면 `active`. 안 보이면 `miss+1`, 화면에 "확인 필요"(`suspect`), **연속 3번** 안 보이면 `closed`로 뺍니다.
+  - 품질 게이트: 한 브랜드의 지점 수가 직전보다 30% 넘게 줄거나 수집이 실패하면 그 브랜드는 원장을 바꾸지 않습니다.
+- **갱신**: GitHub Actions [`data.yml`](.github/workflows/data.yml)이 매주 월요일 03:00(KST) 다시 모아 `data` 브랜치에 올리고 배포합니다. 화면 아래 "데이터 기준"이 마지막 갱신일입니다.
+- **참조 수**: [`pipeline/refcount.py`](pipeline/refcount.py)가 카카오 검색 총건수와 소상공인시장진흥공단 상가(상권)정보 수를 [`pipeline/reference.json`](pipeline/reference.json)에 남깁니다.
+
+수록 현황과 수록률은 [`docs/COVERAGE.md`](docs/COVERAGE.md)에 있습니다.
+
+## 계산 방식
+
+서버 없이 정적 파일로 정확한 최근접을 찾습니다.
+
+- `public/data/t/<ty>_<tx>.json`: 약 5.5km 타일마다 지점 목록. 점 주변 **반경 3km 안**은 타일만으로 정확합니다.
+- `public/data/f/<cy>_<cx>.json`: 큰 격자(약 28km)마다 "반경 3km 안에 지점이 없을 수 있는" 브랜드의 최근접 후보.
+  0.01° 표본점의 최근접 거리 d에 표본 간격 여유 2h를 더한 반경 안 지점을 모두 넣어, 격자 안 어느 점이든 최근접이 후보에 들어 있음을 보장합니다.
+- [`pipeline/verify.py`](pipeline/verify.py)가 무작위 점 수천 개로 "타일+후보" 결과와 전수 탐색 결과가 같은지 검사합니다(배포 전 필수).
+- API: `GET /api/segwon?lat=37.5665&lng=126.978` (Cloudflare Pages Function, 화면과 같은 계산 코드 [`src/geo.ts`](src/geo.ts)).
+
+## 구조
+
+```
+pipeline/   수집(collect.py)·원장/정적 데이터(build.py)·검증(verify.py)·참조 수(refcount.py)
+src/        웹(Vite + TypeScript + MapLibre, 지도 OpenFreeMap/OSM)
+functions/  Cloudflare Pages Functions(/api/segwon, /api/search, /api/reverse)
+```
+
+## 개발
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r pipeline/requirements.txt
+.venv/bin/python pipeline/collect.py --brands mcdonalds,starbucks
+.venv/bin/python pipeline/build.py && .venv/bin/python pipeline/verify.py
+npm ci && npm run dev
+```
+
+## 라이선스
+
+코드 MIT. 지도 © OpenStreetMap 기여자, OpenFreeMap. 지점 정보는 공개 웹 검색 결과를 정리한 것으로 정확성을 보장하지 않습니다.
+잘못된 지점·폐점 제보는 이슈로 남겨 주세요.
