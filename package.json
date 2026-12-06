@@ -1,0 +1,24 @@
+{
+  "name": "segwon",
+  "private": true,
+  "version": "0.1.0",
+  "description": "몇세권: 지도에서 위치를 찍으면 브랜드별 가장 가까운 지점과 'O세권'을 알려 주는 비영리 오픈소스 서비스",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p functions/tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "maplibre-gl": "^5.6.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "@types/geojson": "^7946.0.16",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.0"
+  }
+}

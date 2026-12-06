@@ -1,0 +1,127 @@
+"""브랜드별 수록률을 독립 출처(공공데이터 상가정보)와 대조해 잰다.
+
+- recall: 상가정보에서 그 브랜드로 보이는 업소 중, 우리 원장에 같은 브랜드 지점이 200m 안에 있는 비율
+  (상가정보에는 이미 문을 닫은 곳·좌표 오차가 섞여 있어 100%가 나올 수 없다. 낮은 쪽 추정치다)
+- vs_kakao: 우리 지점 수 / 카카오 검색 총건수(총건수에는 부속 장소가 섞여 있어 역시 낮은 쪽 추정치다)
+
+사용: python3 pipeline/coverage.py --sangga DIR
+결과: docs/COVERAGE.md, state/coverage.json
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import glob
+import json
+import os
+import re
+import sys
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+sys.path.insert(0, os.path.dirname(__file__))
+import kakao  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KM_LAT = 111.32
+COS = np.cos(np.radians(36.0))
+NEAR_M = 200
+
+
+def proj(lat, lng):
+    return np.stack([np.asarray(lng) * KM_LAT * COS, np.asarray(lat) * KM_LAT], axis=-1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sangga", required=True)
+    a = ap.parse_args()
+    brands = json.load(open(os.path.join(ROOT, "pipeline", "brands.json"), encoding="utf-8"))
+    meta = json.load(open(os.path.join(ROOT, "public", "data", "meta.json"), encoding="utf-8"))
+    ref = json.load(open(os.path.join(ROOT, "pipeline", "reference.json"), encoding="utf-8"))["brands"]
+    ours: dict[str, list] = {}
+    for f in glob.glob(os.path.join(ROOT, "public", "data", "t", "*.json")):
+        d = json.load(open(f, encoding="utf-8"))
+        for b, la, ln in zip(d["b"], d["la"], d["ln"]):
+            ours.setdefault(meta["brands"][b]["id"], []).append((la, ln))
+    anchored = {b["id"]: re.compile(b["re"]) for b in brands}
+    loose = {b["id"]: re.compile(b["re"].lstrip("^")) for b in brands}
+    pub_a: dict[str, list] = {k: [] for k in anchored}
+    pub_l: dict[str, list] = {k: [] for k in anchored}
+    for f in glob.glob(os.path.join(a.sangga, "*.csv")):
+        with open(f, encoding="utf-8-sig", newline="") as fh:
+            r = csv.reader(fh)
+            next(r)
+            for row in r:
+                try:
+                    lng, lat = float(row[37]), float(row[38])
+                except (ValueError, IndexError):
+                    continue
+                n = kakao.norm(row[1])
+                for k in anchored:
+                    if anchored[k].search(n):
+                        pub_a[k].append((lat, lng))
+                        break
+                for k in loose:
+                    if loose[k].search(n):
+                        pub_l[k].append((lat, lng))
+                        break
+    rows = []
+    for b in brands:
+        bid = b["id"]
+        mine = ours.get(bid, [])
+        pub, mode = pub_a[bid], "prefix"
+        if len(pub) < 0.3 * max(1, len(mine)) and len(pub_l[bid]) > len(pub):
+            pub, mode = pub_l[bid], "contains"
+        recall = None
+        if mine and len(pub) >= 20:
+            tree = cKDTree(proj([p[0] for p in mine], [p[1] for p in mine]))
+            d, _ = tree.query(proj([p[0] for p in pub], [p[1] for p in pub]), k=1)
+            recall = float((d * 1000 <= NEAR_M).mean())
+        kt = (ref.get(bid) or {}).get("kakao_total")
+        rows.append({
+            "id": bid, "name": b["name"], "label": b["label"], "category": b["category"], "ours": len(mine),
+            "public": len(pub), "public_match": mode, "recall_public": recall,
+            "kakao_total": kt, "vs_kakao": (len(mine) / kt) if kt else None,
+        })
+    os.makedirs(os.path.join(ROOT, "state"), exist_ok=True)
+    json.dump({"date": meta["date"], "sangga": os.path.basename(os.path.normpath(a.sangga)), "brands": rows},
+              open(os.path.join(ROOT, "state", "coverage.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+    def pct(x):
+        return "-" if x is None else f"{x * 100:.0f}%"
+
+    measured = [r for r in rows if r["recall_public"] is not None]
+    hi = [r for r in measured if r["recall_public"] >= 0.8]
+    total = sum(r["ours"] for r in rows)
+    lines = [
+        "# 수록 현황과 수록률",
+        "",
+        f"데이터 기준 {meta['date']} · 브랜드 {len(rows)}개 · 지점 {total:,}개.",
+        "",
+        "- **공공 대조 수록률**: 소상공인시장진흥공단 상가(상권)정보(분기 갱신)에서 그 브랜드로 보이는 업소 중, "
+        f"우리 원장에 같은 브랜드 지점이 {NEAR_M}m 안에 있는 비율. 상가정보에는 폐업·좌표 오차·다른 업체가 섞여 있어 낮은 쪽 추정치입니다(표본 20곳 이상인 브랜드만).",
+        "- **카카오 대비**: 우리 지점 수 ÷ 카카오맵 브랜드 검색 총건수. 총건수에 주차장·충전소 같은 부속 장소가 섞여 있어 역시 낮은 쪽 추정치입니다.",
+        f"- 공공 대조를 잰 {len(measured)}개 브랜드 중 {len(hi)}개가 80% 이상"
+        + (f", 중앙값 {pct(float(np.median([r['recall_public'] for r in measured])))}." if measured else "."),
+        "",
+        "| 세권 | 브랜드 | 수록 | 상가정보 | 공공 대조 | 카카오 총건수 | 카카오 대비 |",
+        "|---|---|--:|--:|--:|--:|--:|",
+    ]
+    for r in rows:
+        lines.append(
+            f"| {r['label']} | {r['name']} | {r['ours']:,} | {r['public']:,}{'*' if r['public_match'] == 'contains' else ''} | "
+            f"{pct(r['recall_public'])} | {r['kakao_total'] or '-':,} | {pct(r['vs_kakao'])} |"
+            if isinstance(r["kakao_total"], int) else
+            f"| {r['label']} | {r['name']} | {r['ours']:,} | {r['public']:,} | {pct(r['recall_public'])} | - | - |"
+        )
+    lines += ["", "\\* 상호명이 브랜드로 시작하는 업소가 너무 적어 '브랜드 이름을 포함'으로 넓혀 센 수.", ""]
+    os.makedirs(os.path.join(ROOT, "docs"), exist_ok=True)
+    open(os.path.join(ROOT, "docs", "COVERAGE.md"), "w", encoding="utf-8").write("\n".join(lines))
+    for r in rows:
+        print(f"{r['id']:14} ours={r['ours']:6} pub={r['public']:6} recall={pct(r['recall_public']):>5} vsK={pct(r['vs_kakao']):>5}")
+
+
+if __name__ == "__main__":
+    main()

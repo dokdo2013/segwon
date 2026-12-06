@@ -1,0 +1,73 @@
+name: CI & Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck (web + Pages Functions)
+        run: npm run typecheck
+      - name: Unit tests (web)
+        run: npm test
+      - name: Unit tests (pipeline)
+        run: |
+          pip install -q -r pipeline/requirements.txt
+          python -m unittest discover -s pipeline/tests -v
+      - name: Build
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: dist/
+          retention-days: 1
+
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: dist/
+      - name: Attach latest store data (data branch)
+        id: data
+        run: |
+          if ! git fetch --depth 1 origin data; then
+            echo "data 브랜치가 아직 없어 배포를 건너뜁니다(data.yml이 처음 돌면 배포됨)"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git archive FETCH_HEAD public/data | tar -x -C /tmp
+          rm -rf dist/data && cp -r /tmp/public/data dist/data
+          du -sh dist/data
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Deploy to Cloudflare Pages
+        if: steps.data.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=segwon --branch=main --commit-dirty=true
