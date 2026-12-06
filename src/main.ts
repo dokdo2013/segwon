@@ -382,16 +382,38 @@ async function share() {
   }
   const text = `몇세권 결과\n${parts.join("\n")}`;
   const url = location.href;
-  if (navigator.share) {
+  showShareBox(text, url);
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try {
       await navigator.share({ title: "몇세권", text, url });
       return;
     } catch {
-      /* 취소하면 복사로 */
+      /* 취소하면 아래 공유 상자를 쓴다 */
     }
   }
-  await navigator.clipboard.writeText(`${text}\n${url}`);
-  toast("결과 링크를 복사했습니다");
+}
+
+/** 결과 아래에 공유 문구·링크 상자를 보여 준다(클립보드 권한이 없어도 링크를 고를 수 있게). */
+function showShareBox(text: string, url: string) {
+  resultEl.querySelector(".sharebox")?.remove();
+  const box = document.createElement("div");
+  box.className = "sharebox";
+  box.innerHTML = `<pre class="share-text"></pre><div class="share-row"><input id="shareUrl" readonly /><button type="button" id="copyLink">링크 복사</button></div>`;
+  box.querySelector("pre")!.textContent = text;
+  const inp = box.querySelector<HTMLInputElement>("#shareUrl")!;
+  inp.value = url;
+  inp.addEventListener("focus", () => inp.select());
+  box.querySelector("#copyLink")!.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      toast("결과 링크를 복사했습니다");
+    } catch {
+      inp.focus();
+      inp.select();
+      toast("링크를 길게 눌러 복사하세요");
+    }
+  });
+  resultEl.querySelector(".actions")?.after(box);
 }
 
 // ---------- 검색 ----------
