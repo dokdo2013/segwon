@@ -71,6 +71,7 @@ jobs:
           git add -A
           git commit -q -m "data $(cat state/last-build.json | python -c 'import json,sys;print(json.load(sys.stdin)["date"])')"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data:data
+          echo "DATA_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Build web
         run: |
@@ -78,9 +79,15 @@ jobs:
           npm run build
           rm -rf dist/data && cp -r public/data dist/data
 
+      - name: Write version.json (운영 배포 식별자)
+        run: |
+          DATE=$(python3 -c "import json;print(json.load(open('dist/data/meta.json'))['date'])")
+          printf '{"commit":"%s","data_commit":"%s","data_date":"%s","run_id":"%s","workflow":"%s","built_at":"%s"}\n' \
+            "${{ github.sha }}" "${DATA_SHA:-}" "$DATE" "${{ github.run_id }}" "${{ github.workflow }}" "$(date -u +%FT%TZ)" > dist/version.json
+          cat dist/version.json
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=segwon --branch=main --commit-dirty=true
+          command: pages deploy dist --project-name=segwon --branch=main --commit-hash=${{ github.sha }} --commit-dirty=true
