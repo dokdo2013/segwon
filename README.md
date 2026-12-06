@@ -32,7 +32,13 @@
 - **갱신**: GitHub Actions [`data.yml`](.github/workflows/data.yml)이 매주 월요일 03:00(KST) 다시 모아 `data` 브랜치에 올리고 배포합니다. 화면 아래 "데이터 기준"이 마지막 갱신일입니다.
 - **참조 수**: [`pipeline/refcount.py`](pipeline/refcount.py)가 카카오 검색 총건수와 소상공인시장진흥공단 상가(상권)정보 수를 [`pipeline/reference.json`](pipeline/reference.json)에 남깁니다.
 
-수록 현황과 수록률은 [`docs/COVERAGE.md`](docs/COVERAGE.md)에 있습니다.
+## 현황 (2026-12-07 기준)
+
+- 브랜드 **62개**, 지점 **106,900개** (카카오맵 웹 검색, 2026-12-07 수집).
+- 수록률: 공공데이터 상가(상권)정보(2026-09-30)와 200m 대조로 잰 60개 브랜드 중 **50개가 80% 이상**, 중앙값 **91%**. 브랜드별 표는 [`docs/COVERAGE.md`](docs/COVERAGE.md).
+  - 대형마트(이마트·홈플러스)·커피빈·엔제리너스처럼 매장 안 입점·이름 표기가 다양한 브랜드는 낮게 나옵니다(상가정보 쪽 폐점·표기 차이도 섞여 있음).
+- 전국 무작위 좌표 시험: 17개 시도 + 섬 12곳, 216곳 모두 오류 없이 응답. 결과와 응답 시간은 [`docs/SMOKE.md`](docs/SMOKE.md).
+- 최근접 정확성: 무작위 3,000점에서 정적 데이터 결과와 전수 탐색 결과 불일치 0건(`pipeline/verify.py`).
 
 ## 계산 방식
 
