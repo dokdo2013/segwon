@@ -48,6 +48,14 @@ def tier_of(walk_min: float):
 META: dict = {}
 
 
+def version(base: str) -> dict:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{base}/version.json", headers={"User-Agent": "segwon-smoke", "Cache-Control": "no-cache"}), timeout=30) as r:
+            return json.loads(r.read())
+    except Exception as e:  # 예전 배포에는 version.json이 없다
+        return {"commit": None, "error": str(e)[:100]}
+
+
 def kinds(res: list) -> dict:
     """시군구 이름으로 도시(특별·광역시 구, 일반시)와 농어촌(군), 섬을 나눈다."""
     out = {"특별·광역시 구": 0, "시": 0, "군(농어촌)": 0, "섬": 0}
@@ -105,6 +113,7 @@ def main():
     a = ap.parse_args()
     with urllib.request.urlopen(urllib.request.Request(f"{a.base}/data/meta.json", headers={"User-Agent": "segwon-smoke"}), timeout=30) as r:
         META.update(json.loads(r.read()))
+    ver_before = version(a.base)
     rnd = random.Random(a.seed)
     pool: dict[str, list] = {}
     for f in glob.glob(os.path.join(a.sangga, "*.csv")):
@@ -143,6 +152,7 @@ def main():
 
     with ThreadPoolExecutor(6) as ex:
         res = list(ex.map(hit, pts))
+    ver_after = version(a.base)
     ok = [r for r in res if r["ok"]]
     bad = [r for r in res if not r["ok"]]
     ms = sorted(r["ms"] for r in ok)
@@ -155,12 +165,16 @@ def main():
         "ms_p50": q(ms, 0.5), "ms_p95": q(ms, 0.95), "ms_max": ms[-1] if ms else None,
         "server_ms_p50": q(srv, 0.5), "server_ms_p95": q(srv, 0.95),
         "segwon_zero": sum(1 for r in ok if r["segwon"] == 0),
+        "deploy_commit": ver_before.get("commit"), "deploy_same_during_run": ver_before.get("commit") == ver_after.get("commit"),
+        "deploy_version": ver_before,
     }
     os.makedirs(os.path.join(ROOT, "state"), exist_ok=True)
     lines = [
         "# 전국 무작위 좌표 시험",
         "",
         f"- 시각: {now} · 대상: `{a.base}/api/segwon`",
+        f"- 운영 배포: commit `{ver_before.get('commit')}` (`{a.base}/version.json`, 시험 전후 "
+        f"{'같음' if summary['deploy_same_during_run'] else '바뀜: ' + str(ver_after.get('commit'))}) · 데이터 commit `{ver_before.get('data_commit')}`",
         f"- 좌표: {len(sidos)}개 시도 × {a.per}곳(업소 좌표 ±2km 흔듦, 도시·농어촌) + 섬 {len(ISLANDS)}곳 = **{len(res)}곳**",
         f"- 결과: 성공 **{len(ok)}** · 오류 **{len(bad)}** · 10분 안 세권 0개인 곳 {summary['segwon_zero']}곳",
         f"- 응답 시간(클라이언트, 맥미니→Cloudflare): p50 {summary['ms_p50']}ms · p95 {summary['ms_p95']}ms · 최대 {summary['ms_max']}ms",

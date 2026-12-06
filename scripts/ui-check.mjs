@@ -36,7 +36,9 @@ page.on("pageerror", (e) => errors.push(String(e)));
 const now = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).slice(0, 16);
 say("# 운영 화면 확인");
 say("");
+const ver = await fetch(`${BASE}/version.json`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
 say(`- 시각: ${now} KST · 대상: ${BASE} · 모바일 화면 390×844(터치) · 헤드리스 Chromium`);
+say(`- 운영 배포: commit \`${ver.commit}\` · 데이터 commit \`${ver.data_commit}\` · 데이터 기준일 ${ver.data_date} (${BASE}/version.json)`);
 say(`- 다시 돌리기: \`npm i --no-save playwright-core && CHROME=<chromium> node scripts/ui-check.mjs\``);
 say("");
 

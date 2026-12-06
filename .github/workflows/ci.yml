@@ -64,10 +64,18 @@ jobs:
           rm -rf dist/data && cp -r /tmp/public/data dist/data
           du -sh dist/data
           echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Write version.json (운영 배포 식별자)
+        if: steps.data.outputs.ready == 'true'
+        run: |
+          DATA_SHA=$(git rev-parse FETCH_HEAD 2>/dev/null || echo "")
+          DATE=$(python3 -c "import json;print(json.load(open('dist/data/meta.json'))['date'])")
+          printf '{"commit":"%s","data_commit":"%s","data_date":"%s","run_id":"%s","workflow":"%s","built_at":"%s"}\n' \
+            "${{ github.sha }}" "$DATA_SHA" "$DATE" "${{ github.run_id }}" "${{ github.workflow }}" "$(date -u +%FT%TZ)" > dist/version.json
+          cat dist/version.json
       - name: Deploy to Cloudflare Pages
         if: steps.data.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=segwon --branch=main --commit-dirty=true
+          command: pages deploy dist --project-name=segwon --branch=main --commit-hash=${{ github.sha }} --commit-dirty=true
