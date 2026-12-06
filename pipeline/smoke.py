@@ -2,7 +2,7 @@
 
 좌표: 17개 시도마다 상가정보 업소 좌표를 무작위로 고르고 ±2km 흔든 점(도시·농어촌) + 섬 고정점.
 사용: python3 pipeline/smoke.py --sangga DIR --base https://segwon.kr [--per 12]
-결과: docs/SMOKE.md, state/smoke.json. 오류가 하나라도 있으면 exit 1.
+결과: docs/SMOKE.md, docs/SMOKE.json(원시), state/smoke.json. 오류가 하나라도 있으면 exit 1.
 """
 from __future__ import annotations
 
@@ -46,6 +46,22 @@ def tier_of(walk_min: float):
 
 
 META: dict = {}
+
+
+def kinds(res: list) -> dict:
+    """시군구 이름으로 도시(특별·광역시 구, 일반시)와 농어촌(군), 섬을 나눈다."""
+    out = {"특별·광역시 구": 0, "시": 0, "군(농어촌)": 0, "섬": 0}
+    for r in res:
+        parts = r["name"].split()
+        if parts[0] == "섬":
+            out["섬"] += 1
+        elif any(p.endswith("군") for p in parts[1:]):
+            out["군(농어촌)"] += 1
+        elif parts[0].endswith(("특별시", "광역시")):
+            out["특별·광역시 구"] += 1
+        else:
+            out["시"] += 1
+    return out
 
 
 def check(d: dict, la: float, ln: float) -> list[str]:
@@ -141,7 +157,6 @@ def main():
         "segwon_zero": sum(1 for r in ok if r["segwon"] == 0),
     }
     os.makedirs(os.path.join(ROOT, "state"), exist_ok=True)
-    json.dump({"summary": summary, "results": res}, open(os.path.join(ROOT, "state", "smoke.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     lines = [
         "# 전국 무작위 좌표 시험",
         "",
@@ -154,6 +169,10 @@ def main():
         "- 유효성 검사(좌표마다): 데이터 기준일이 meta와 같음, 브랜드 전부 응답, 지점 좌표로 다시 잰 거리 = 응답 거리, "
         "도보 분 = 거리×1.3÷67, 단계(3·10·30분)와 세권·배달 추정 목록이 거리와 일치, 별칭이 사전과 같음.",
         f"- 데이터 기준일 {META.get('date')} · 브랜드 {len(META.get('brands', []))}개",
+        f"- 고유 좌표 {len({(round(r['lat'], 5), round(r['lng'], 5)) for r in res})}개 · 지역 유형: "
+        + " · ".join(f"{k} {v}곳" for k, v in kinds(res).items()),
+        f"- 원시 결과: [`docs/SMOKE.json`](SMOKE.json)(이 문서와 같은 실행, 좌표별 응답 시간·문제 목록) · 실행: "
+        f"`python pipeline/smoke.py --sangga <상가정보 CSV 폴더> --seed {a.seed}`",
         "",
         "## 시도별",
         "",
@@ -181,6 +200,10 @@ def main():
         near = "-" if r.get("nearest_any_m") is None else f"{r['nearest_any_m']:,}m"
         lines.append(f"| {r['name']} | {r['lat']:.4f}, {r['lng']:.4f} | {r.get('segwon', '오류')} | {r.get('nearest_store') or '-'} | {near} | {r['ms']}ms |")
     open(os.path.join(ROOT, "docs", "SMOKE.md"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    summary["kinds"] = kinds(res)
+    for path in (os.path.join(ROOT, "state", "smoke.json"), os.path.join(ROOT, "docs", "SMOKE.json")):
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"summary": summary, "results": res}, fh, ensure_ascii=False, indent=1)
     print(json.dumps(summary, ensure_ascii=False))
     for r in bad[:10]:
         print("BAD", r)
