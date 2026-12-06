@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>기준과 출처 · 몇세권</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;max-width:720px;margin:0 auto;padding:24px 18px 60px;line-height:1.7;color:#1c1c1e}
+h1{color:#ff6b35}h2{margin-top:32px;font-size:19px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #eee;padding:5px 6px;text-align:left}th{background:#fafafa}
+a{color:#2f80ed}.mut{color:#6b6b70;font-size:14px}
+</style>
+</head>
+<body>
+<p><a href="/">← 몇세권으로</a></p>
+<h1>몇세권 기준과 출처</h1>
+<p>몇세권은 지도에서 고른 위치에서 브랜드별로 가장 가까운 지점을 찾아 "맥세권·스세권·다세권" 같은 <b>O세권</b>을 판정하는 비영리 오픈소스 서비스입니다. 광고·회원가입·개인정보 수집이 없습니다.</p>
+
+<h2>판정 기준</h2>
+<ul>
+<li><b>도보 시간</b> = 직선거리 × 1.3(실제 길 우회 추정) ÷ 분당 67m(신호 대기를 넣은 보수적 걷는 속도).</li>
+<li><b>초세권</b>: 도보 3분 이내(직선 약 155m) · <b>세권</b>: 도보 10분 이내(직선 약 515m) · <b>배달 추정권</b>: 30분 이내(직선 약 1.5km).</li>
+<li>"N세권"은 도보 10분 안에 지점이 있는 브랜드 수입니다.</li>
+<li>묶음 세권: 편의점 4사 중 하나가 3분 안이면 <b>편세권</b>, 카페는 3분 안이면 <b>커세권</b> 등.</li>
+<li>배달 추정권은 거리만으로 본 추정입니다. 실제 배달 여부는 매장·시간·플랫폼마다 다릅니다.</li>
+</ul>
+
+<h2>데이터</h2>
+<ul>
+<li>지점 목록: 카카오맵 공개 웹 검색 결과를 브랜드·지역별로 모아 정리합니다(브랜드 필드와 업종으로 걸러 주차장·충전소 같은 부속 장소를 뺍니다).</li>
+<li>갱신: GitHub Actions가 정기적으로 다시 모읍니다. 화면 아래 "데이터 기준"이 마지막 갱신일입니다.</li>
+<li>폐점 처리: 이번 수집에 보이지 않은 지점은 <b>확인 필요</b>로 표시하고, 연속 3번 보이지 않으면 뺍니다. 한 브랜드의 지점 수가 직전보다 30% 넘게 줄면 수집 오류로 보고 그 브랜드는 갱신하지 않습니다.</li>
+<li>지도: <a href="https://openfreemap.org">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자. 주소 검색: 카카오맵 검색, OSM Nominatim.</li>
+</ul>
+
+<h2>브랜드별 수록 현황</h2>
+<p class="mut">수록 수는 이 서비스가 가진 지점 수, 참조 수는 카카오맵에서 브랜드 이름으로 검색했을 때 나오는 장소 수(부속 장소 포함, 대략값)입니다.</p>
+<div id="brands">불러오는 중…</div>
+
+<h2>오픈소스</h2>
+<p>코드와 수집 방법: <a href="https://github.com/dokdo2013/segwon">github.com/dokdo2013/segwon</a> (MIT). 잘못된 지점·폐점 제보는 GitHub 이슈로 받습니다.</p>
+<script>
+fetch('/data/meta.json').then(r=>r.json()).then(m=>{
+  const cat={conv:'편의점',cafe:'카페',burger:'버거',pizza:'피자',chicken:'치킨',bakery:'빵·디저트',food:'식사',retail:'생활·쇼핑',mart:'대형마트',super:'슈퍼',cinema:'영화관'};
+  const rows=m.brands.map(b=>`<tr><td>${b.label}</td><td>${b.name}</td><td>${cat[b.category]||b.category}</td><td style="text-align:right">${b.count.toLocaleString('ko-KR')}</td><td style="text-align:right">${b.ref?b.ref.toLocaleString('ko-KR'):'-'}</td></tr>`).join('');
+  document.getElementById('brands').innerHTML=`<p>데이터 기준 ${m.date} · ${m.brands.length}개 브랜드</p><table><tr><th>세권</th><th>브랜드</th><th>분류</th><th style="text-align:right">수록</th><th style="text-align:right">참조</th></tr>${rows}</table>`;
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+name: Refresh store data
+
+# 매주 월요일 03:00 KST(일요일 18:00 UTC)에 전국 지점을 다시 모으고 배포한다.
+on:
+  schedule:
+    - cron: "0 18 * * 0"
+  workflow_dispatch:
+    inputs:
+      brands:
+        description: "브랜드 id 쉼표 목록(비우면 전체)"
+        required: false
+        default: ""
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write
+      deployments: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: pip install -q -r pipeline/requirements.txt
+
+      - name: Restore ledger and last raw data from data branch
+        run: |
+          if git fetch --depth 1 origin data; then
+            git archive FETCH_HEAD state data/raw | tar -x
+          fi
+          ls state data/raw/kakao 2>/dev/null | head || true
+
+      - name: Collect (kakao map web search)
+        run: python pipeline/collect.py --workers 6 ${{ inputs.brands && format('--brands {0}', inputs.brands) || '' }}
+        continue-on-error: true
+
+      - name: Reference counts
+        run: python pipeline/refcount.py
+        continue-on-error: true
+
+      - name: Build ledger + static data
+        run: python pipeline/build.py
+
+      - name: Verify nearest-store correctness
+        run: python pipeline/verify.py --n 3000
+
+      - name: Publish to data branch (single commit)
+        run: |
+          set -e
+          D=$(mktemp -d)
+          mkdir -p "$D/public" "$D/data"
+          cp -r public/data "$D/public/data"
+          cp -r state "$D/state"
+          cp -r data/raw "$D/data/raw"
+          cp pipeline/reference.json "$D/state/reference.json"
+          cd "$D"
+          git init -q -b data
+          git config user.name "segwon-bot"
+          git config user.email "segwon-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "data $(cat state/last-build.json | python -c 'import json,sys;print(json.load(sys.stdin)["date"])')"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data:data
+
+      - name: Build web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          rm -rf dist/data && cp -r public/data dist/data
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=segwon --branch=main --commit-dirty=true

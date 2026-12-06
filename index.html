@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>몇세권 · 우리 집은 몇세권?</title>
+    <meta name="description" content="지도에서 집 위치를 찍으면 브랜드별 가장 가까운 지점과 맥세권·스세권·다세권 같은 'O세권'을 알려 드립니다. 비영리 오픈소스." />
+    <meta property="og:title" content="몇세권 · 우리 집은 몇세권?" />
+    <meta property="og:description" content="지도에서 위치를 찍으면 맥세권·스세권·다세권… 60여 개 브랜드의 세권을 바로 판정합니다." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://segwon.kr/" />
+    <meta property="og:image" content="https://segwon.kr/og.png" />
+    <meta name="theme-color" content="#ff6b35" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div id="map" aria-label="지도"></div>
+
+    <header class="top">
+      <a class="logo" href="/" aria-label="몇세권 처음으로">몇세권</a>
+      <form id="search" class="search" role="search">
+        <input id="q" type="search" placeholder="주소·아파트·역 이름 검색" autocomplete="off" enterkeyhint="search" />
+        <button type="submit" aria-label="검색">검색</button>
+      </form>
+      <ul id="suggest" class="suggest" hidden></ul>
+    </header>
+
+    <div class="pins">
+      <button id="pinA" class="pin-tab active" type="button">A 위치</button>
+      <button id="pinB" class="pin-tab" type="button">B 비교</button>
+      <button id="locate" class="pin-tab" type="button" title="내 위치">◎</button>
+    </div>
+
+    <section id="sheet" class="sheet" aria-live="polite">
+      <div class="grip"></div>
+      <div id="result">
+        <div class="hello">
+          <h1>우리 집은 <b>몇세권</b>?</h1>
+          <p>지도를 눌러 위치를 고르거나 주소를 검색하세요. 브랜드별로 가장 가까운 지점과 걸어서 몇 분인지 알려 드립니다.</p>
+          <p class="legend"><span class="t3">3분</span> 초세권 · <span class="t10">10분</span> 세권 · <span class="t30">30분</span> 배달 추정권</p>
+        </div>
+      </div>
+      <footer class="foot">
+        <span id="dataDate"></span> ·
+        <a href="https://github.com/dokdo2013/segwon" target="_blank" rel="noopener">오픈소스</a> ·
+        <a href="/about.html">기준과 출처</a>
+      </footer>
+    </section>
+
+    <div id="toast" class="toast" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
