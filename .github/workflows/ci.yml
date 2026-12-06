@@ -54,12 +54,18 @@ jobs:
           name: web-dist
           path: dist/
       - name: Attach latest store data (data branch)
+        id: data
         run: |
-          git fetch --depth 1 origin data
+          if ! git fetch --depth 1 origin data; then
+            echo "data 브랜치가 아직 없어 배포를 건너뜁니다(data.yml이 처음 돌면 배포됨)"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           git archive FETCH_HEAD public/data | tar -x -C /tmp
           rm -rf dist/data && cp -r /tmp/public/data dist/data
-          ls dist/data | head; du -sh dist/data
+          du -sh dist/data
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Deploy to Cloudflare Pages
+        if: steps.data.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
