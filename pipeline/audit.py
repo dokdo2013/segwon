@@ -100,6 +100,8 @@ def main():
     good = [r for r in res if not r["error"] and not r["problems"]]
 
     def sido(r):
+        if r.get("sido"):
+            return r["sido"]
         p = r["name"].split()
         return ISLAND_SIDO.get(p[1], p[1]) if p[0] == "섬" else p[0]
 
