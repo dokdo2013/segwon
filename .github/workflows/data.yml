@@ -33,12 +33,13 @@ jobs:
           cache: npm
       - run: pip install -q -r pipeline/requirements.txt
 
-      - name: Restore ledger and last raw data from data branch
+      - name: Restore ledger from data branch
+        # 지난 수집 원본(data/raw)은 되살리지 않는다. 이번에 모은 브랜드만 '봤다'로 처리하고 나머지는 원장을 그대로 둔다.
         run: |
           if git fetch --depth 1 origin data; then
-            git archive FETCH_HEAD state data/raw | tar -x
+            git archive FETCH_HEAD state | tar -x
           fi
-          ls state data/raw/kakao 2>/dev/null | head || true
+          ls -la state 2>/dev/null || true
 
       - name: Collect (kakao map web search)
         run: python pipeline/collect.py --workers 6 ${{ inputs.brands && format('--brands {0}', inputs.brands) || '' }}
@@ -61,7 +62,7 @@ jobs:
           mkdir -p "$D/public" "$D/data"
           cp -r public/data "$D/public/data"
           cp -r state "$D/state"
-          cp -r data/raw "$D/data/raw"
+          mkdir -p data/raw && cp -r data/raw "$D/data/raw"
           cp pipeline/reference.json "$D/state/reference.json"
           cd "$D"
           git init -q -b data
