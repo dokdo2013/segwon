@@ -12,7 +12,8 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
-#map { position: fixed; inset: 0; }
+/* 네이버 지도는 컨테이너에 position: relative 를 인라인으로 넣는다: 크기를 직접 주고 fixed 를 지킨다 */
+#map { position: fixed !important; inset: 0; width: 100vw; height: 100vh; height: 100dvh; }
 
 .top {
   position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 10px; right: 10px; z-index: 5;
