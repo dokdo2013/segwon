@@ -14,7 +14,7 @@ a{color:#2f80ed}.mut{color:#6b6b70;font-size:14px}
 <body>
 <p><a href="/">← 몇세권으로</a></p>
 <h1>몇세권 기준과 출처</h1>
-<p>몇세권은 지도에서 고른 위치에서 브랜드별로 가장 가까운 지점을 찾아 "맥세권·스세권·다세권" 같은 <b>O세권</b>을 판정하는 비영리 오픈소스 서비스입니다. 광고·회원가입·개인정보 수집이 없습니다.</p>
+<p>몇세권은 지도에서 고른 위치에서 브랜드별로 가장 가까운 지점을 찾아 "맥세권·스세권·다세권" 같은 <b>O세권</b>을 판정하는 비영리 오픈소스 서비스입니다. 광고·회원가입이 없고 이름·연락처 같은 개인정보를 모으지 않습니다. 내 위치는 브라우저 안에서만 씁니다.</p>
 
 <h2>판정 기준</h2>
 <ul>
@@ -46,5 +46,6 @@ fetch('/data/meta.json').then(r=>r.json()).then(m=>{
   document.getElementById('brands').innerHTML=`<p>데이터 기준 ${m.date} · ${m.brands.length}개 브랜드</p><table><tr><th>세권</th><th>브랜드</th><th>분류</th><th style="text-align:right">수록</th><th style="text-align:right">참조</th></tr>${rows}</table>`;
 });
 </script>
+<p style="margin-top:36px;font-size:13px"><a href="/terms.html">이용약관</a> · <a href="/privacy.html"><b>개인정보처리방침</b></a> · <a href="/location.html">위치정보 이용 안내</a></p>
 </body>
 </html>

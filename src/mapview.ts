@@ -26,7 +26,8 @@ export interface MapView {
   setPin(id: PinId, lat: number, lng: number, onDragEnd: (lat: number, lng: number) => void): void;
   removePin(id: PinId): void;
   setOverlays(rings: Ring[], dots: StoreDot[]): void;
-  flyTo(lat: number, lng: number, minZoom: number): void;
+  /** offsetY>0이면 그 픽셀만큼 위(보이는 칸 가운데)에 오도록 맞춘다. */
+  flyTo(lat: number, lng: number, minZoom: number, offsetY?: number): void;
   fitBounds(a: [number, number], b: [number, number]): void;
   zoomBy(delta: number): void;
 }

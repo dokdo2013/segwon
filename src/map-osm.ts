@@ -98,8 +98,8 @@ export async function createOsmMap(container: string): Promise<MapView> {
         })),
       });
     },
-    flyTo(lat, lng, minZoom) {
-      map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), minZoom) });
+    flyTo(lat, lng, minZoom, offsetY = 0) {
+      map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), minZoom), offset: [0, -offsetY] });
     },
     zoomBy(delta) {
       map.zoomTo(map.getZoom() + delta);

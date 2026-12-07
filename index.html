@@ -18,23 +18,48 @@
   </head>
   <body>
     <main class="app-shell">
+      <section class="map-viewport" aria-label="주변 지도">
+        <div id="map" aria-label="지도"></div>
+        <div class="ring-legend">
+          <div class="legend-pill"><span class="dot-3m"></span>도보 3분</div>
+          <div class="legend-pill"><span class="dot-10m"></span>도보 10분</div>
+        </div>
+        <div class="map-controls">
+          <button class="map-btn" id="zoomIn" type="button" aria-label="지도 확대">+</button>
+          <button class="map-btn" id="zoomOut" type="button" aria-label="지도 축소">−</button>
+          <button class="map-btn locate-btn" id="locate" type="button" aria-label="내 위치로 보기" title="내 위치">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2.5" fill="currentColor"></circle>
+              <line x1="12" y1="1.5" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22.5"></line>
+              <line x1="1.5" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22.5" y2="12"></line>
+            </svg>
+          </button>
+          <a class="map-info-btn" href="/about.html" aria-label="기준과 출처">ⓘ</a>
+        </div>
+      </section>
+
       <header class="top-header">
         <div class="brand-row">
           <a class="logo" href="/" aria-label="몇세권 처음으로">
             <span class="logo-pill">몇</span>
-            <span>몇세권</span>
+            <span class="logo-text">몇세권</span>
           </a>
           <span class="header-meta" id="headerMeta">62개 브랜드</span>
         </div>
 
-        <form id="search" class="search-bar" role="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <input id="q" type="search" class="search-input" placeholder="주소, 아파트, 역 검색" aria-label="주소, 아파트, 역 검색" autocomplete="off" enterkeyhint="search" />
-        </form>
-        <ul id="suggest" class="suggest" hidden></ul>
+        <div class="search-wrap">
+          <form id="search" class="search-bar" role="search" autocomplete="off">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="q" type="search" class="search-input" placeholder="동네·주소·아파트·역 이름" aria-label="동네, 주소, 아파트, 역 이름으로 위치 찾기"
+              autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"
+              role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" />
+            <button type="button" class="search-clear" id="qClear" aria-label="검색어 지우기" hidden>×</button>
+          </form>
+          <ul id="suggest" class="suggest" role="listbox" aria-label="검색 후보" hidden></ul>
+        </div>
 
         <nav class="mode-tabs" aria-label="위치 선택 모드">
           <button class="mode-tab active" id="pinA" type="button" data-index="0">
@@ -56,40 +81,44 @@
             </svg>
             <span>B 비교</span>
           </button>
-          <button class="mode-tab" id="locate" type="button" data-index="2">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"></path>
-              <circle cx="12" cy="11" r="2.5"></circle>
-            </svg>
-            <span>내 위치</span>
-          </button>
           <div class="mode-indicator" id="modeIndicator"></div>
         </nav>
       </header>
 
-      <section class="map-viewport" aria-label="주변 지도">
-        <div id="map" aria-label="지도"></div>
-        <div class="ring-legend">
-          <div class="legend-pill"><span class="dot-3m"></span>도보 3분</div>
-          <div class="legend-pill"><span class="dot-10m"></span>도보 10분</div>
+      <section class="results-sheet" id="sheet" aria-label="세권 판정 결과">
+        <div class="sheet-grip" id="sheetGrip" role="button" tabindex="0" aria-label="결과 창 높이 바꾸기"><div class="sheet-handle"></div></div>
+        <div class="sheet-body" id="sheetBody">
+          <div id="result" aria-live="polite"></div>
+          <footer class="sheet-footer">
+            <span id="dataDate"></span>
+            <nav class="legal-links" aria-label="정책">
+              <a href="/about.html">기준과 출처</a>
+              <a href="/terms.html">이용약관</a>
+              <a href="/privacy.html"><b>개인정보처리방침</b></a>
+              <a href="/location.html">위치정보 이용 안내</a>
+              <a href="https://github.com/dokdo2013/segwon" target="_blank" rel="noopener">오픈소스</a>
+            </nav>
+          </footer>
         </div>
-        <div class="map-controls">
-          <button class="map-btn" id="zoomIn" type="button" aria-label="지도 확대">+</button>
-          <button class="map-btn" id="zoomOut" type="button" aria-label="지도 축소">−</button>
-          <a class="map-info-btn" href="/about.html" aria-label="기준과 출처">ⓘ</a>
-        </div>
-      </section>
-
-      <section class="results-sheet" id="sheet" aria-label="세권 판정 결과" aria-live="polite">
-        <div class="sheet-handle"></div>
-        <div id="result"></div>
-        <footer class="sheet-footer">
-          <span id="dataDate"></span> ·
-          <a href="https://github.com/dokdo2013/segwon" target="_blank" rel="noopener">오픈소스</a> ·
-          <a href="/about.html">기준과 출처</a>
-        </footer>
       </section>
     </main>
+
+    <div class="loc-dialog" id="locDialog" role="dialog" aria-modal="true" aria-labelledby="locTitle" hidden>
+      <div class="loc-card">
+        <h2 id="locTitle">내 위치로 세권 보기</h2>
+        <ul>
+          <li>지금 위치는 <b>이 기기(브라우저) 안에서만</b> 써서 가까운 지점을 계산합니다.</li>
+          <li>위치 좌표를 몇세권 서버로 보내거나 저장하지 않고, 주소창에도 남기지 않습니다.</li>
+          <li>지도를 그리려고 네이버 지도가 그 주변 지도 그림을, 몇세권이 그 일대(약 5km 단위) 지점 목록 파일을 내려받습니다.</li>
+          <li>다음 화면에서 브라우저가 위치 권한을 묻습니다. 언제든 브라우저 설정에서 끌 수 있습니다.</li>
+        </ul>
+        <p class="loc-more"><a href="/location.html" target="_blank" rel="noopener">위치정보 이용 안내</a> · <a href="/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>
+        <div class="loc-actions">
+          <button type="button" class="loc-cancel" id="locCancel">취소</button>
+          <button type="button" class="loc-ok" id="locOk">내 위치 사용</button>
+        </div>
+      </div>
+    </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.ts"></script>

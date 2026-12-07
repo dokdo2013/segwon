@@ -81,10 +81,10 @@ say("");
 // 2) 주소 검색
 await page.fill("#q", "울릉군청");
 await page.press("#q", "Enter");
-await page.waitForSelector("#suggest button", { timeout: 15000 });
-const sug = (await page.locator("#suggest button").first().innerText()).replace(/\n/g, " / ");
+await page.waitForSelector("#suggest button[data-i]", { timeout: 15000 });
+const sug = (await page.locator("#suggest button[data-i]").first().innerText()).replace(/\n/g, " / ");
 t0 = Date.now();
-await page.locator("#suggest button").first().click();
+await page.locator("#suggest button[data-i]").first().click();
 await page.waitForFunction(() => document.querySelector("#result")?.innerText.includes("울릉군청"), null, { timeout: 20000 });
 ms = Date.now() - t0;
 r = await resultBlock(page);
@@ -133,6 +133,77 @@ say("");
 say(`- 결과 줄 ${logoStat.rows}개 중 로고(또는 머리글자 배지) ${logoStat.withLogo}개 · 로고 이미지 ${logoStat.imgs}개 · 깨진 이미지 ${logoStat.broken.length}개`);
 expect(logoStat.rows > 0 && logoStat.withLogo === logoStat.rows, "결과 줄마다 로고 표시");
 expect(logoStat.broken.length === 0, "깨진 로고 이미지 없음");
+say("");
+// 5) 화면 크기별 배치: 모바일(390)·태블릿(820)·PC(1440)
+say("## 5. 화면 크기별 배치");
+say("");
+for (const [name, w, h, mobile] of [["모바일", 390, 844, true], ["태블릿", 820, 1180, false], ["PC", 1440, 900, false]]) {
+  const pg = await browser.newPage({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(BASE, { waitUntil: "networkidle" });
+  await pg.waitForFunction(() => document.body.dataset.map, null, { timeout: 20000 });
+  const box = (sel) => pg.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }, sel);
+  const sheet0 = await box("#sheet");
+  const map0 = await box("#map");
+  await pg.goto(`${BASE}/?a=37.4979,127.0276&an=강남역`, { waitUntil: "networkidle" });
+  await pg.waitForSelector("#share", { timeout: 20000 });
+  await pg.waitForTimeout(600);
+  const sheet1 = await box("#sheet");
+  const map1 = await box("#map");
+  say(`- ${name} ${w}×${h}: 지도 ${map1.w}×${map1.h} · 결과 칸 처음 ${sheet0.x},${sheet0.y} ${sheet0.w}×${sheet0.h} → 결과 뒤 ${sheet1.x},${sheet1.y} ${sheet1.w}×${sheet1.h}`);
+  if (mobile) {
+    expect(map0.w === w && map0.h >= h - 2, `${name}: 지도가 화면 전체`);
+    expect(sheet0.h < h * 0.3, `${name}: 처음에는 결과 시트를 낮게(지도 위주)`);
+    expect(sheet1.h > sheet0.h && sheet1.h <= h * 0.6, `${name}: 위치를 고르면 시트가 반쯤 올라옴`);
+  } else {
+    expect(sheet1.x >= w / 2 && sheet1.y < 120 && sheet1.h > h * 0.7, `${name}: 결과가 오른쪽 패널`);
+    expect(map1.w >= w * 0.5 && map1.w + sheet1.w <= w + 1, `${name}: 지도가 왼쪽을 넓게 차지`);
+  }
+  await pg.screenshot({ path: OUT.replace(/\.md$/, `-${w}.png`) }).catch(() => {});
+  await pg.close();
+}
+say("");
+
+// 6) 내 위치: 안내 창 → 허용 → 결과. 좌표를 주소창·서버 API로 보내지 않는다
+say("## 6. 내 위치");
+say("");
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: 37.55456, longitude: 126.97071 }, permissions: ["geolocation"] });
+  const pg = await ctx.newPage();
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(BASE, { waitUntil: "networkidle" });
+  await pg.waitForFunction(() => document.body.dataset.map, null, { timeout: 20000 });
+  const sent = [];
+  pg.on("request", (rq) => { const u = rq.url(); if (u.includes("37.554") || u.includes("126.970") || (u.startsWith(BASE) && u.includes("/api/"))) sent.push(u); });
+  await pg.click("#locate");
+  const dlg = await pg.locator("#locDialog").isVisible();
+  expect(dlg, "처음 누르면 위치 이용 안내 창");
+  await pg.click("#locOk");
+  await pg.waitForFunction(() => document.querySelector("#result")?.innerText.includes("내 위치"), null, { timeout: 20000 });
+  await pg.waitForTimeout(800);
+  const t = await pg.evaluate(() => document.querySelector("#result").innerText.split("\n").filter(Boolean).slice(0, 4).join(" / "));
+  say(`- 결과 머리글: ${t} · 주소창: \`${decodeURIComponent(pg.url())}\``);
+  const mineToSegwon = sent.filter((u) => u.startsWith(BASE));
+  say(`- 위치 뒤 몇세권 서버로 간 요청 중 좌표·API 포함: ${mineToSegwon.length}건`);
+  expect(/이 곳은[\s/]*\d+세권/.test(t), "내 위치 세권 결과");
+  expect(!pg.url().includes("a="), "내 위치 좌표를 주소창에 넣지 않음");
+  expect(mineToSegwon.length === 0, "내 위치 좌표를 몇세권 서버로 보내지 않음");
+  await ctx.close();
+}
+say("");
+
+// 7) 정책 페이지
+say("## 7. 약관·개인정보처리방침·위치정보 안내");
+say("");
+for (const pth of ["/terms.html", "/privacy.html", "/location.html"]) {
+  const r2 = await fetch(BASE + pth);
+  const body = await r2.text();
+  const title = (body.match(/<h1>([^<]+)<\/h1>/) || [])[1];
+  say(`- ${pth}: HTTP ${r2.status} · ${title}`);
+  expect(r2.status === 200 && !!title, `${pth} 공개`);
+}
+const home = await page.evaluate(() => [...document.querySelectorAll(".legal-links a")].map((a) => a.getAttribute("href")));
+expect(["/terms.html", "/privacy.html", "/location.html"].every((h) => home.includes(h)), "첫 화면에서 세 문서로 연결");
 say("");
 say("## 판정");
 say("");
