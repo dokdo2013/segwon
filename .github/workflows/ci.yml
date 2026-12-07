@@ -34,6 +34,8 @@ jobs:
           python -m unittest discover -s pipeline/tests -v
       - name: Build
         run: npm run build
+        env:
+          VITE_NCP_MAP_KEY_ID: ${{ vars.NCP_MAP_KEY_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: web-dist

@@ -1,7 +1,5 @@
-import maplibregl, { type GeoJSONSource, type LngLatLike } from "maplibre-gl";
-import type { Feature, FeatureCollection } from "geojson";
-import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
+import { createMap, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
 import { SegwonData } from "./data";
 import {
   fmtDistance,
@@ -13,13 +11,11 @@ import {
   type Tier,
 } from "./geo";
 
-type PinId = "a" | "b";
 interface Pin {
   lat: number;
   lng: number;
   title: string;
   results?: BrandResult[];
-  marker?: maplibregl.Marker;
 }
 
 const CAT_NAMES: Record<string, string> = {
@@ -56,141 +52,47 @@ function toast(msg: string) {
 }
 
 // ---------- 지도 ----------
-const map = new maplibregl.Map({
-  container: "map",
-  style: "https://tiles.openfreemap.org/styles/liberty",
-  center: [126.978, 37.5665],
-  zoom: 12,
-  attributionControl: { compact: true },
-});
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-
-map.on("load", () => {
-  // 한글 지명 우선
-  for (const layer of map.getStyle().layers ?? []) {
-    if (layer.type === "symbol" && (layer.layout as any)?.["text-field"]) {
-      map.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:ko"], ["get", "name"]]);
-    }
-  }
-  map.addSource("rings", { type: "geojson", data: emptyFc() });
-  map.addSource("stores", { type: "geojson", data: emptyFc() });
-  map.addLayer({
-    id: "rings-fill",
-    type: "fill",
-    source: "rings",
-    paint: { "fill-color": ["get", "color"], "fill-opacity": 0.07 },
-  });
-  map.addLayer({
-    id: "rings-line",
-    type: "line",
-    source: "rings",
-    paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [2, 2] },
-  });
-  map.addLayer({
-    id: "stores-dot",
-    type: "circle",
-    source: "stores",
-    paint: {
-      "circle-radius": 6,
-      "circle-color": ["get", "color"],
-      "circle-stroke-color": "#fff",
-      "circle-stroke-width": 2,
-    },
-  });
-  map.addLayer({
-    id: "stores-label",
-    type: "symbol",
-    source: "stores",
-    minzoom: 14,
-    layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.2], "text-anchor": "top" },
-    paint: { "text-color": "#333", "text-halo-color": "#fff", "text-halo-width": 1.5 },
-  });
-  map.on("click", "stores-dot", (e) => {
-    const f = e.features?.[0];
-    if (!f) return;
-    new maplibregl.Popup({ offset: 10 })
-      .setLngLat((f.geometry as any).coordinates)
-      .setHTML(`<b>${esc(String(f.properties.name))}</b><br>${esc(String(f.properties.info))}`)
-      .addTo(map);
-    (e as any).handled = true;
-  });
-  drawOverlays();
-});
-
-map.on("click", (e) => {
-  if ((e as any).handled) return;
-  const hit = map.queryRenderedFeatures(e.point, { layers: ["stores-dot"] });
-  if (hit.length) return;
-  setPin(active, e.lngLat.lat, e.lngLat.lng, "지도에서 고른 위치");
-});
-
-function emptyFc(): FeatureCollection {
-  return { type: "FeatureCollection", features: [] };
-}
-
-function circle(lat: number, lng: number, km: number, props: Record<string, unknown>): Feature {
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= 64; i++) {
-    const t = (i / 64) * 2 * Math.PI;
-    pts.push([lng + (km / (111.32 * Math.cos((lat * Math.PI) / 180))) * Math.cos(t), lat + (km / 111.32) * Math.sin(t)]);
-  }
-  return { type: "Feature", properties: props, geometry: { type: "Polygon", coordinates: [pts] } };
-}
-
+let map: MapView | undefined;
 const TIER_COLOR: Record<Tier, string> = { 3: "#ff6b35", 10: "#2f80ed", 30: "#8e8e93" };
 
 function drawOverlays() {
-  const rings = map.getSource("rings") as GeoJSONSource | undefined;
-  const stores = map.getSource("stores") as GeoJSONSource | undefined;
-  if (!rings || !stores) return;
-  const rf: Feature[] = [];
-  const sf: Feature[] = [];
+  if (!map) return;
+  const rings: Ring[] = [];
+  const dots: StoreDot[] = [];
   for (const id of ["a", "b"] as PinId[]) {
     const p = pins[id];
     if (!p) continue;
-    for (const t of [3, 10] as Tier[]) rf.push(circle(p.lat, p.lng, tierRadiusKm(t), { color: TIER_COLOR[t] }));
+    for (const t of [3, 10] as Tier[]) rings.push({ lat: p.lat, lng: p.lng, km: tierRadiusKm(t), color: TIER_COLOR[t] });
     for (const r of p.results ?? []) {
       if (!r.store || r.tier === null || r.tier === 30) continue;
       const b = meta.brands[r.brand];
       if (catFilter !== "all" && b.category !== catFilter) continue;
-      sf.push({
-        type: "Feature",
-        properties: {
-          name: r.store.name,
-          label: b.label,
-          info: `${b.label} · ${fmtDistance(r.km)} · 도보 ${fmtWalk(r.walkMin)}`,
-          color: TIER_COLOR[r.tier],
-        },
-        geometry: { type: "Point", coordinates: [r.store.lng, r.store.lat] },
+      dots.push({
+        lat: r.store.lat,
+        lng: r.store.lng,
+        color: TIER_COLOR[r.tier],
+        label: b.label,
+        name: r.store.name,
+        info: `${b.label} · ${fmtDistance(r.km)} · 도보 ${fmtWalk(r.walkMin)}`,
       });
     }
   }
-  rings.setData({ type: "FeatureCollection", features: rf });
-  stores.setData({ type: "FeatureCollection", features: sf });
+  map.setOverlays(rings, dots);
 }
 
 // ---------- 핀 ----------
 async function setPin(id: PinId, lat: number, lng: number, title: string, fly = false) {
-  const old = pins[id];
-  old?.marker?.remove();
-  const el = document.createElement("div");
-  el.className = `pin pin-${id}`;
-  el.innerHTML = `<span>${id.toUpperCase()}</span>`;
-  const marker = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([lng, lat]).addTo(map);
-  marker.on("dragend", () => {
-    const p = marker.getLngLat();
-    setPin(id, p.lat, p.lng, "옮긴 위치");
-  });
-  const pin: Pin = { lat, lng, title, marker };
+  map?.setPin(id, lat, lng, (la, ln) => setPin(id, la, ln, "옮긴 위치"));
+  const pin: Pin = { lat, lng, title };
   pins[id] = pin;
-  if (fly) map.flyTo({ center: [lng, lat] as LngLatLike, zoom: Math.max(map.getZoom(), 14.5) });
+  if (fly) map?.flyTo(lat, lng, 15);
   resultEl.innerHTML = `<p class="loading">세권을 계산하는 중…</p>`;
   try {
     pin.results = await data.query(lat, lng);
   } catch (e) {
     pin.results = undefined;
     pins[id] = undefined;
-    marker.remove();
+    map?.removePin(id);
     resultEl.innerHTML = `<p class="error">${esc(e instanceof RangeError ? e.message : "결과를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.")}</p>`;
     return;
   }
@@ -238,9 +140,11 @@ function chip(r: BrandResult): string {
   return `<span class="chip t${r.tier}" title="${esc(b.name)} ${fmtWalk(r.walkMin)}">${esc(b.label)}</span>`;
 }
 
-function kakaoLink(r: BrandResult): string {
+/** 지점을 네이버 지도에서 연다(지점명 검색, 지도 중심은 지점 좌표). */
+function naverLink(r: BrandResult): string {
   if (!r.store) return "";
-  return `https://map.kakao.com/link/map/${encodeURIComponent(r.store.name)},${r.store.lat},${r.store.lng}`;
+  const c = `${r.store.lng.toFixed(7)},${r.store.lat.toFixed(7)},17,0,0,0,dh`;
+  return `https://map.naver.com/p/search/${encodeURIComponent(r.store.name)}?c=${c}`;
 }
 
 function row(r: BrandResult): string {
@@ -252,7 +156,7 @@ function row(r: BrandResult): string {
     <div class="rl"><b class="lbl">${esc(b.label)}</b><span class="tier">${tierTxt}</span></div>
     <div class="rm">
       <div class="bn">${esc(b.name)} ${count}</div>
-      <div class="sn">${s ? `<a href="${kakaoLink(r)}" target="_blank" rel="noopener">${esc(s.name)}</a>${s.suspect ? ' <span class="warn" title="최근 수집에서 보이지 않았습니다">확인 필요</span>' : ""}` : "지점 없음"}</div>
+      <div class="sn">${s ? `<a href="${naverLink(r)}" target="_blank" rel="noopener">${esc(s.name)}</a>${s.suspect ? ' <span class="warn" title="최근 수집에서 보이지 않았습니다">확인 필요</span>' : ""}` : "지점 없음"}</div>
     </div>
     <div class="rr"><b>${fmtWalk(r.walkMin)}</b><span>${fmtDistance(r.km)}</span></div>
   </li>`;
@@ -338,7 +242,7 @@ function render() {
   resultEl.querySelector("#share")?.addEventListener("click", share);
   resultEl.querySelector("#cmp")?.addEventListener("click", () => setActive("b"));
   resultEl.querySelector("#clearB")?.addEventListener("click", () => {
-    pins.b?.marker?.remove();
+    map?.removePin("b");
     pins.b = undefined;
     setActive("a");
     syncUrl();
@@ -464,6 +368,15 @@ function parsePt(v: string | null): [number, number] | null {
 }
 
 (async () => {
+  const mapReady = createMap("map")
+    .then((m) => {
+      map = m;
+      m.onClick((lat, lng) => {
+        if (meta) setPin(active, lat, lng, "지도에서 고른 위치");
+      });
+      drawOverlays();
+    })
+    .catch(() => toast("지도를 불러오지 못했습니다. 주소 검색은 쓸 수 있습니다"));
   try {
     data = await SegwonData.load((p) => fetch(p));
   } catch {
@@ -474,12 +387,13 @@ function parsePt(v: string | null): [number, number] | null {
   const n = meta.brands.filter((b) => b.count > 0).length;
   const total = meta.brands.reduce((s, b) => s + b.count, 0);
   $("dataDate").textContent = `데이터 기준 ${meta.date} · ${n}개 브랜드 ${total.toLocaleString("ko-KR")}개 지점`;
+  await mapReady;
   const q = new URLSearchParams(location.search);
   const a = parsePt(q.get("a"));
   const b = parsePt(q.get("b"));
   if (a) await setPin("a", a[0], a[1], q.get("an") || "공유된 위치", !b);
   if (b) {
     await setPin("b", b[0], b[1], q.get("bn") || "공유된 위치 B");
-    if (a) map.fitBounds([[Math.min(a[1], b[1]), Math.min(a[0], b[0])], [Math.max(a[1], b[1]), Math.max(a[0], b[0])]], { padding: 80, maxZoom: 15 });
+    if (a) map?.fitBounds(a, b);
   }
 })();
