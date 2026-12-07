@@ -1,0 +1,114 @@
+// OSM(OpenFreeMap + MapLibre) 대체 지도. 네이버 지도를 쓸 수 없을 때만 불러온다.
+import maplibregl, { type GeoJSONSource } from "maplibre-gl";
+import type { Feature, FeatureCollection } from "geojson";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { DEFAULT_CENTER, esc, pinHtml, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
+
+const emptyFc = (): FeatureCollection => ({ type: "FeatureCollection", features: [] });
+
+function circle(r: Ring): Feature {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= 64; i++) {
+    const t = (i / 64) * 2 * Math.PI;
+    pts.push([r.lng + (r.km / (111.32 * Math.cos((r.lat * Math.PI) / 180))) * Math.cos(t), r.lat + (r.km / 111.32) * Math.sin(t)]);
+  }
+  return { type: "Feature", properties: { color: r.color }, geometry: { type: "Polygon", coordinates: [pts] } };
+}
+
+export async function createOsmMap(container: string): Promise<MapView> {
+  const map = new maplibregl.Map({
+    container,
+    style: "https://tiles.openfreemap.org/styles/liberty",
+    center: [DEFAULT_CENTER[1], DEFAULT_CENTER[0]],
+    zoom: 12,
+    attributionControl: { compact: true },
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  await new Promise<void>((resolve) => map.once("load", () => resolve()));
+  for (const layer of map.getStyle().layers ?? []) {
+    if (layer.type === "symbol" && (layer.layout as any)?.["text-field"]) {
+      map.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:ko"], ["get", "name"]]);
+    }
+  }
+  map.addSource("rings", { type: "geojson", data: emptyFc() });
+  map.addSource("stores", { type: "geojson", data: emptyFc() });
+  map.addLayer({ id: "rings-fill", type: "fill", source: "rings", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.07 } });
+  map.addLayer({
+    id: "rings-line",
+    type: "line",
+    source: "rings",
+    paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [2, 2] },
+  });
+  map.addLayer({
+    id: "stores-dot",
+    type: "circle",
+    source: "stores",
+    paint: { "circle-radius": 6, "circle-color": ["get", "color"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 },
+  });
+  map.addLayer({
+    id: "stores-label",
+    type: "symbol",
+    source: "stores",
+    minzoom: 14,
+    layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.2], "text-anchor": "top" },
+    paint: { "text-color": "#333", "text-halo-color": "#fff", "text-halo-width": 1.5 },
+  });
+  map.on("click", "stores-dot", (e) => {
+    const f = e.features?.[0];
+    if (!f) return;
+    new maplibregl.Popup({ offset: 10 })
+      .setLngLat((f.geometry as any).coordinates)
+      .setHTML(`<b>${esc(String(f.properties.name))}</b><br>${esc(String(f.properties.info))}`)
+      .addTo(map);
+  });
+
+  const markers: Partial<Record<PinId, maplibregl.Marker>> = {};
+  return {
+    kind: "osm",
+    onClick(cb) {
+      map.on("click", (e) => {
+        if (map.queryRenderedFeatures(e.point, { layers: ["stores-dot"] }).length) return;
+        cb(e.lngLat.lat, e.lngLat.lng);
+      });
+    },
+    setPin(id, lat, lng, onDragEnd) {
+      markers[id]?.remove();
+      const wrap = document.createElement("div");
+      wrap.innerHTML = pinHtml(id);
+      const el = wrap.firstElementChild as HTMLElement;
+      const m = new maplibregl.Marker({ element: el, draggable: true, anchor: "bottom" }).setLngLat([lng, lat]).addTo(map);
+      m.on("dragend", () => {
+        const p = m.getLngLat();
+        onDragEnd(p.lat, p.lng);
+      });
+      markers[id] = m;
+    },
+    removePin(id) {
+      markers[id]?.remove();
+      delete markers[id];
+    },
+    setOverlays(rs: Ring[], ds: StoreDot[]) {
+      (map.getSource("rings") as GeoJSONSource).setData({ type: "FeatureCollection", features: rs.map(circle) });
+      (map.getSource("stores") as GeoJSONSource).setData({
+        type: "FeatureCollection",
+        features: ds.map((d) => ({
+          type: "Feature",
+          properties: { name: d.name, label: d.label, info: d.info, color: d.color },
+          geometry: { type: "Point", coordinates: [d.lng, d.lat] },
+        })),
+      });
+    },
+    flyTo(lat, lng, minZoom) {
+      map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), minZoom) });
+    },
+    fitBounds(a, b) {
+      map.fitBounds(
+        [
+          [Math.min(a[1], b[1]), Math.min(a[0], b[0])],
+          [Math.max(a[1], b[1]), Math.max(a[0], b[0])],
+        ],
+        { padding: 80, maxZoom: 15 },
+      );
+    },
+  };
+}

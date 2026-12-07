@@ -44,10 +44,17 @@ say("");
 
 // 1) 지도 탭
 await page.goto(BASE, { waitUntil: "networkidle" });
-await page.waitForTimeout(2500);
+await page.waitForFunction(() => document.body.dataset.map, null, { timeout: 20000 });
+await page.waitForTimeout(1500);
+const mapKind = await page.evaluate(() => document.body.dataset.map);
+say(`- 지도 엔진: ${mapKind === "naver" ? "네이버 지도(NCP Maps JS v3)" : "OSM 대체 지도(MapLibre)"} (\`body[data-map=${mapKind}]\`)`);
+if (process.env.EXPECT_MAP) expect(mapKind === process.env.EXPECT_MAP, `지도 엔진이 ${process.env.EXPECT_MAP}`);
 const pt = await page.evaluate(() => {
   for (let y = 120; y < innerHeight; y += 30)
-    for (let x = 20; x < innerWidth; x += 30) if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return [x, y];
+    for (let x = 20; x < innerWidth; x += 30) {
+      const e = document.elementFromPoint(x, y);
+      if (e && e.closest("#map") && !e.closest(".pin, .sdot, a, button")) return [x, y];
+    }
   return null;
 });
 let t0 = Date.now();

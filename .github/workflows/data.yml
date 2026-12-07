@@ -76,7 +76,7 @@ jobs:
       - name: Build web
         run: |
           npm ci --no-audit --no-fund
-          npm run build
+          VITE_NCP_MAP_KEY_ID="${{ vars.NCP_MAP_KEY_ID }}" npm run build
           rm -rf dist/data && cp -r public/data dist/data
 
       - name: Write version.json (운영 배포 식별자)

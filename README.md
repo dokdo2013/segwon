@@ -56,9 +56,15 @@
 
 ```
 pipeline/   수집(collect.py)·원장/정적 데이터(build.py)·검증(verify.py)·참조 수(refcount.py)
-src/        웹(Vite + TypeScript + MapLibre, 지도 OpenFreeMap/OSM)
+src/        웹(Vite + TypeScript, 지도 네이버 지도 NCP Maps JS v3, 실패 시 MapLibre + OpenFreeMap/OSM)
 functions/  Cloudflare Pages Functions(/api/segwon, /api/search, /api/reverse)
 ```
+
+## 지도
+
+- 기본 지도는 네이버 지도(NAVER Cloud Platform Maps, Dynamic Map)입니다. 빌드 때 `VITE_NCP_MAP_KEY_ID`(공개 Client ID, 서비스 URL로 제한)를 넣습니다. CI는 저장소 변수 `NCP_MAP_KEY_ID`를 씁니다.
+- 키가 없거나 인증·로딩이 실패하면 OSM 지도(MapLibre + OpenFreeMap)로 자동으로 바꿉니다. `?map=osm`으로 OSM 지도를 강제할 수 있습니다.
+- 지점 이름을 누르면 네이버 지도에서 그 지점을 엽니다.
 
 ## 개발
 
@@ -71,5 +77,5 @@ npm ci && npm run dev
 
 ## 라이선스
 
-코드 MIT. 지도 © OpenStreetMap 기여자, OpenFreeMap. 지점 정보는 공개 웹 검색 결과를 정리한 것으로 정확성을 보장하지 않습니다.
+코드 MIT. 지도 © NAVER Corp.(네이버 지도), 대체 지도 © OpenStreetMap 기여자, OpenFreeMap. 지점 정보는 공개 웹 검색 결과를 정리한 것으로 정확성을 보장하지 않습니다.
 잘못된 지점·폐점 제보는 이슈로 남겨 주세요.
