@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KM_LAT = 111.32
 COS = np.cos(np.radians(36.0))
 NEAR_M = 200
-MAJOR_MIN_STORES = 300  # 주요 브랜드 기준: 우리 원장 지점 300개 이상
+STORE_BANDS = (100, 200, 300, 500, 1000)  # 참고용 지점 수 구간(주요 브랜드 정의 아님)
 
 
 def sangga_edition(d: str) -> str | None:
@@ -139,20 +139,24 @@ def main():
             if isinstance(r["kakao_total"], int) else
             f"| {r['label']} | {r['name']} | {r['ours']:,} | {r['public']:,} | {pct(r['recall_public'])} | - | - |"
         )
-    major = [r for r in rows if r["ours"] >= MAJOR_MIN_STORES]
-    major_m = [r for r in major if r["recall_public"] is not None]
-    major_ok = [r for r in major_m if r["recall_public"] >= 0.8]
     lines += [
         "",
-        "## 주요 브랜드 수록률",
+        "## 주요 브랜드 판정: 미정",
         "",
-        f"주요 브랜드 = 우리 원장 지점이 {MAJOR_MIN_STORES:,}개 이상인 브랜드(넓게 퍼진 브랜드일수록 지도에서 고른 위치에 걸릴 확률이 크므로 이렇게 정했다). "
-        f"{len(major)}개 중 공공 대조를 잰 {len(major_m)}개 가운데 **{len(major_ok)}개가 80% 이상**"
-        + (f"({len(major_ok) / len(major_m) * 100:.0f}%)" if major_m else "")
-        + ". 80% 미만: " + (", ".join(f"{r['name']} {pct(r['recall_public'])}" for r in major_m if r["recall_public"] < 0.8) or "없음")
-        + f". 공공 대조를 못 잰 브랜드: " + (", ".join(f"{r['name']}(상가 {r['public']}곳)" for r in major if r["recall_public"] is None) or "없음") + ".",
+        "목표에 '주요 브랜드'의 정의가 없다. 측정 결과를 본 뒤 기준을 고르면 사후 선별이 되므로 정하지 않았고, "
+        "'주요 브랜드 수록률 80% 이상' 충족 여부는 **미정**이다. 아래는 판정이 아니라 참고용으로, 지점 수 구간마다 같은 방식으로 센 값이다.",
         "",
+        "| 우리 지점 수 | 브랜드 | 공공 대조 측정 | 80% 이상 | 80% 미만 | 측정 못 함(상가 20곳 미만) |",
+        "|---|--:|--:|--:|---|---|",
     ]
+    for t in STORE_BANDS:
+        sel = [r for r in rows if r["ours"] >= t]
+        m = [r for r in sel if r["recall_public"] is not None]
+        lines.append(
+            f"| {t:,}개 이상 | {len(sel)} | {len(m)} | {sum(r['recall_public'] >= 0.8 for r in m)} | "
+            + (", ".join(f"{r['name']} {pct(r['recall_public'])}" for r in m if r["recall_public"] < 0.8) or "없음") + " | "
+            + (", ".join(f"{r['name']}({r['public']})" for r in sel if r["recall_public"] is None) or "없음") + " |"
+        )
     lines += ["", "\\* 상호명이 브랜드로 시작하는 업소가 너무 적어 '브랜드 이름을 포함'으로 넓혀 센 수.", ""]
     # 브랜드별 한 줄 표(다른 도구에서 바로 읽도록) — 열마다 출처·기준일을 붙인다
     import csv as _csv
