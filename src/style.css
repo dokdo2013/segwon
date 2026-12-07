@@ -1038,6 +1038,11 @@ body { display: block; padding: 0 !important; background: var(--bg-map); }
   .toast { left: calc((100% - var(--panel-w)) / 2); }
   .loc-dialog { align-items: center; }
 }
+/* 세로 태블릿은 패널을 좁혀 지도를 넓게 */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  :root { --panel-w: 340px; }
+}
+
 @media (min-width: 1200px) {
   :root { --panel-w: 440px; }
   .top-header { padding: 12px 28px; gap: 24px; }
