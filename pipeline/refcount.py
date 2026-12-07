@@ -52,6 +52,8 @@ def main():
         for k, v in cnt.items():
             ref["brands"].setdefault(k, {})["public"] = v
         ref["public_source"] = os.path.basename(os.path.normpath(a.sangga)) or a.sangga
+        eds = sorted({m.group(1) for f in files if (m := re.search(r"_(\d{6})\.csv$", f))})
+        ref["public_edition"] = eds[-1] if eds else None
     json.dump(ref, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("ok", len(ref["brands"]))
 

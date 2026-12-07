@@ -29,6 +29,16 @@ COS = np.cos(np.radians(36.0))
 NEAR_M = 200
 
 
+def sangga_edition(d: str) -> str | None:
+    """상가정보 CSV 파일 이름 끝의 기준 연월(예: _202609.csv → 202609)."""
+    eds = {m.group(1) for f in glob.glob(os.path.join(d, "*.csv")) if (m := re.search(r"_(\d{6})\.csv$", f))}
+    return max(eds) if eds else None
+
+
+def edition_text(ed: str | None) -> str:
+    return f"{ed[:4]}년 {int(ed[4:])}월 기준(파일 `_{ed}.csv`)" if ed else "기준 연월 미기록"
+
+
 def proj(lat, lng):
     return np.stack([np.asarray(lng) * KM_LAT * COS, np.asarray(lat) * KM_LAT], axis=-1)
 
@@ -39,7 +49,8 @@ def main():
     a = ap.parse_args()
     brands = json.load(open(os.path.join(ROOT, "pipeline", "brands.json"), encoding="utf-8"))
     meta = json.load(open(os.path.join(ROOT, "public", "data", "meta.json"), encoding="utf-8"))
-    ref = json.load(open(os.path.join(ROOT, "pipeline", "reference.json"), encoding="utf-8"))["brands"]
+    ref_all = json.load(open(os.path.join(ROOT, "pipeline", "reference.json"), encoding="utf-8"))
+    ref = ref_all["brands"]
     ours: dict[str, list] = {}
     for f in glob.glob(os.path.join(ROOT, "public", "data", "t", "*.json")):
         d = json.load(open(f, encoding="utf-8"))
@@ -85,8 +96,11 @@ def main():
             "public": len(pub), "public_match": mode, "recall_public": recall,
             "kakao_total": kt, "vs_kakao": (len(mine) / kt) if kt else None,
         })
+    edition = sangga_edition(a.sangga)
+    kakao_date = ref_all.get("kakao_date")
     os.makedirs(os.path.join(ROOT, "state"), exist_ok=True)
-    json.dump({"date": meta["date"], "sangga": os.path.basename(os.path.normpath(a.sangga)), "brands": rows},
+    json.dump({"date": meta["date"], "sangga": os.path.basename(os.path.normpath(a.sangga)), "sangga_edition": edition,
+               "kakao_date": kakao_date, "brands": rows},
               open(os.path.join(ROOT, "state", "coverage.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
     def pct(x):
@@ -105,6 +119,14 @@ def main():
         "- **카카오 대비**: 우리 지점 수 ÷ 카카오맵 브랜드 검색 총건수. 총건수에 주차장·충전소 같은 부속 장소가 섞여 있어 역시 낮은 쪽 추정치입니다.",
         f"- 공공 대조를 잰 {len(measured)}개 브랜드 중 {len(hi)}개가 80% 이상"
         + (f", 중앙값 {pct(float(np.median([r['recall_public'] for r in measured])))}." if measured else "."),
+        "",
+        "## 출처와 기준일",
+        "",
+        f"- **수록**: 몇세권 원장(카카오맵 공개 웹 검색 수집), 데이터 기준 {meta['date']}. 운영 `/data/meta.json`의 브랜드별 `count`와 같은 값.",
+        f"- **상가정보**: 소상공인시장진흥공단 상가(상권)정보 CSV(공공데이터포털, 분기 갱신) {edition_text(edition)}. "
+        "상호명이 브랜드로 시작하는 업소 수이며 `pipeline/reference.json`의 `public`과 같다(\\* 표시 행만 '브랜드 이름 포함'으로 넓혀 센 수).",
+        f"- **카카오 총건수**: 카카오맵 브랜드 검색 총건수, 집계일 {kakao_date or '-'}. `pipeline/reference.json`의 `kakao_total`.",
+        "- **수록률**: 공공 대조 = 상가정보 업소 중 200m 안에 우리 지점이 있는 비율, 카카오 대비 = 수록 ÷ 카카오 총건수.",
         "",
         "| 세권 | 브랜드 | 수록 | 상가정보 | 공공 대조 | 카카오 총건수 | 카카오 대비 |",
         "|---|---|--:|--:|--:|--:|--:|",
