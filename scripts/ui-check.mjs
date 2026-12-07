@@ -21,11 +21,11 @@ const expect = (cond, what) => {
 async function resultBlock(page) {
   return page.evaluate(() => {
     const el = document.querySelector("#result");
-    const rows = [...el.querySelectorAll(".rows li, li.row, .row")].slice(0, 5).map((r) => r.innerText.replace(/\s*\n\s*/g, " · "));
+    const rows = [...el.querySelectorAll(".result-list li")].slice(0, 5).map((r) => r.innerText.replace(/\s*\n\s*/g, " · "));
     const head = el.innerText.split("\n").filter(Boolean).slice(0, 4);
     const foot = document.querySelector("#dataDate")?.closest("footer, .foot, p")?.innerText ?? document.querySelector("#dataDate")?.innerText;
     const secs = [...el.querySelectorAll("h3")].map((h) => h.innerText.replace(/\s+/g, " "));
-    const lastRow = [...el.querySelectorAll(".rows li")].slice(-1).map((r) => r.innerText.replace(/\s*\n\s*/g, " · "))[0];
+    const lastRow = [...el.querySelectorAll(".result-list li")].slice(-1).map((r) => r.innerText.replace(/\s*\n\s*/g, " · "))[0];
     return { head, rows, secs, lastRow, text: el.innerText, foot };
   });
 }
@@ -71,7 +71,7 @@ for (const row of r.rows) say(`  - ${row}`);
 say(`- 구간(지점 수): ${r.secs.join(" / ")}`);
 say(`- 가장 먼 줄: ${r.lastRow}`);
 say(`- 화면 아래: ${r.foot}`);
-expect(/이 곳은 \d+세권/.test(r.text), "'이 곳은 N세권' 표시");
+expect(/이 곳은\s*\d+세권/.test(r.text), "'이 곳은 N세권' 표시");
 expect(/\d+(m|km)/.test(r.text) && /\d+분|1분 이내/.test(r.text), "지점 거리와 도보 시간 표시");
 expect(r.secs.some((s) => s.includes("10분")) && r.secs.some((s) => s.includes("30분")), "단계별 구간(3분 초세권·10분 세권·30분) 표시");
 expect(r.secs.some((s) => s.includes("배달 추정")), "30분 구간을 '배달 추정권'으로 표기");
@@ -93,7 +93,7 @@ say("");
 say(`- 첫 후보: ${sug} → 결과까지 ${ms}ms · 주소창: \`${decodeURIComponent(page.url())}\``);
 say(`- 머리글: ${r.head.join(" / ")}`);
 for (const row of r.rows) say(`  - ${row}`);
-expect(r.text.includes("울릉군청") && /이 곳은 \d+세권/.test(r.text), "검색한 곳의 세권 결과");
+expect(r.text.includes("울릉군청") && /이 곳은\s*\d+세권/.test(r.text), "검색한 곳의 세권 결과");
 say("");
 
 // 3) 두 곳 비교 + 공유 링크 다시 열기
@@ -106,7 +106,7 @@ say("");
 say(`- 머리글: ${r.head.join(" / ")}`);
 const cmpLine = r.text.split("\n").find((l) => l.includes("더 가까운")) || "";
 say(`- ${cmpLine}`);
-expect(/A \d+세권 vs B \d+세권/.test(r.text), "A·B 세권 수 비교");
+expect(/A\s*\d+세권\s*vs\s*B\s*\d+세권/.test(r.text), "A·B 세권 수 비교");
 await page.click("#share");
 await page.waitForSelector(".sharebox", { timeout: 5000 });
 const shareText = await page.locator(".share-text").innerText();
@@ -120,6 +120,19 @@ await page2.waitForSelector("#share", { timeout: 20000 });
 const again = await resultBlock(page2);
 say(`- 새 창에서 공유 링크 다시 열기: ${again.head.join(" / ")}`);
 expect(again.head.join(" ") === r.head.join(" "), "공유 링크를 새 창에서 열면 같은 비교 결과");
+say("");
+// 로고: 결과 줄마다 로고 이미지(또는 머리글자 배지)가 있고 깨진 이미지가 없다
+const logoStat = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll(".result-list li")];
+  const imgs = [...document.querySelectorAll(".brand-logo-circle img, .chip-logo img")];
+  return { rows: rows.length, withLogo: rows.filter((r) => r.querySelector(".brand-logo-circle img, .brand-logo-circle .mono")).length,
+    imgs: imgs.length, broken: imgs.filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.getAttribute("src")) };
+});
+say("## 4. 로고");
+say("");
+say(`- 결과 줄 ${logoStat.rows}개 중 로고(또는 머리글자 배지) ${logoStat.withLogo}개 · 로고 이미지 ${logoStat.imgs}개 · 깨진 이미지 ${logoStat.broken.length}개`);
+expect(logoStat.rows > 0 && logoStat.withLogo === logoStat.rows, "결과 줄마다 로고 표시");
+expect(logoStat.broken.length === 0, "깨진 로고 이미지 없음");
 say("");
 say("## 판정");
 say("");
