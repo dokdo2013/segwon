@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KM_LAT = 111.32
 COS = np.cos(np.radians(36.0))
 NEAR_M = 200
+MAJOR_MIN_STORES = 300  # 주요 브랜드 기준: 우리 원장 지점 300개 이상
 
 
 def sangga_edition(d: str) -> str | None:
@@ -138,6 +139,20 @@ def main():
             if isinstance(r["kakao_total"], int) else
             f"| {r['label']} | {r['name']} | {r['ours']:,} | {r['public']:,} | {pct(r['recall_public'])} | - | - |"
         )
+    major = [r for r in rows if r["ours"] >= MAJOR_MIN_STORES]
+    major_m = [r for r in major if r["recall_public"] is not None]
+    major_ok = [r for r in major_m if r["recall_public"] >= 0.8]
+    lines += [
+        "",
+        "## 주요 브랜드 수록률",
+        "",
+        f"주요 브랜드 = 우리 원장 지점이 {MAJOR_MIN_STORES:,}개 이상인 브랜드(넓게 퍼진 브랜드일수록 지도에서 고른 위치에 걸릴 확률이 크므로 이렇게 정했다). "
+        f"{len(major)}개 중 공공 대조를 잰 {len(major_m)}개 가운데 **{len(major_ok)}개가 80% 이상**"
+        + (f"({len(major_ok) / len(major_m) * 100:.0f}%)" if major_m else "")
+        + ". 80% 미만: " + (", ".join(f"{r['name']} {pct(r['recall_public'])}" for r in major_m if r["recall_public"] < 0.8) or "없음")
+        + f". 공공 대조를 못 잰 브랜드: " + (", ".join(f"{r['name']}(상가 {r['public']}곳)" for r in major if r["recall_public"] is None) or "없음") + ".",
+        "",
+    ]
     lines += ["", "\\* 상호명이 브랜드로 시작하는 업소가 너무 적어 '브랜드 이름을 포함'으로 넓혀 센 수.", ""]
     # 브랜드별 한 줄 표(다른 도구에서 바로 읽도록) — 열마다 출처·기준일을 붙인다
     import csv as _csv
