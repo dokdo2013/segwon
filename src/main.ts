@@ -2,6 +2,7 @@ import "./style.css";
 import { createMap, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
 import { SegwonData } from "./data";
 import { BRAND_UI } from "./brand-ui";
+import { Sheet } from "./sheet";
 import {
   fmtDistance,
   fmtWalk,
@@ -16,6 +17,8 @@ interface Pin {
   lng: number;
   title: string;
   results?: BrandResult[];
+  /** 기기 위치(내 위치)로 고른 핀: 주소창·서버로 좌표를 보내지 않는다 */
+  mine?: boolean;
 }
 
 const CAT_NAMES: Record<string, string> = {
@@ -34,6 +37,7 @@ const CAT_NAMES: Record<string, string> = {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const resultEl = $<HTMLDivElement>("result");
+const sheet = new Sheet("sheet", "sheetGrip", ".top-header");
 const pins: Partial<Record<PinId, Pin>> = {};
 let active: PinId = "a";
 let data: SegwonData;
@@ -86,11 +90,18 @@ function drawOverlays() {
 }
 
 // ---------- 핀 ----------
-async function setPin(id: PinId, lat: number, lng: number, title: string, fly = false) {
+/** 모바일에서 핀이 시트·검색창에 가리지 않게 지도 보이는 칸 가운데로 옮긴다. */
+function focusPin(p: Pin, minZoom: number) {
+  if (!map) return;
+  const c = sheet.covered();
+  map.flyTo(p.lat, p.lng, minZoom, sheet.mobile ? Math.round((c.bottom - c.top) / 2) : 0);
+}
+
+async function setPin(id: PinId, lat: number, lng: number, title: string, fly = false, mine = false) {
   map?.setPin(id, lat, lng, (la, ln) => setPin(id, la, ln, "옮긴 위치"));
-  const pin: Pin = { lat, lng, title };
+  const pin: Pin = { lat, lng, title, mine };
   pins[id] = pin;
-  if (fly) map?.flyTo(lat, lng, 15);
+  if (fly && !sheet.mobile) map?.flyTo(lat, lng, 15);
   resultEl.innerHTML = `<p class="loading">세권을 계산하는 중…</p>`;
   try {
     pin.results = await data.query(lat, lng);
@@ -105,6 +116,10 @@ async function setPin(id: PinId, lat: number, lng: number, title: string, fly = 
   syncUrl();
   render();
   drawOverlays();
+  if (sheet.mobile) {
+    if (sheet.state === "peek") sheet.set("half");
+    if (!(pins.a?.results && pins.b?.results)) focusPin(pin, fly ? 15 : 0);
+  }
   if (title === "지도에서 고른 위치" || title === "옮긴 위치") reverseName(pin);
 }
 
@@ -131,13 +146,56 @@ function setActive(id: PinId) {
 
 $("pinA").addEventListener("click", () => setActive("a"));
 $("pinB").addEventListener("click", () => setActive("b"));
-$("locate").addEventListener("click", () => {
-  if (!navigator.geolocation) return toast("이 브라우저는 위치를 지원하지 않습니다");
+// ---------- 내 위치 ----------
+// 위치는 브라우저 안에서만 쓴다(서버 전송·저장 없음, 주소창에 넣지 않음). 처음 한 번 안내 창을 보여 준다.
+const LOC_NOTICE = "segwon.locNotice";
+const locBtn = $<HTMLButtonElement>("locate");
+const locDialog = $<HTMLDivElement>("locDialog");
+function locate() {
+  if (!navigator.geolocation) return toast("이 브라우저는 위치 기능을 지원하지 않습니다");
+  locBtn.classList.add("busy");
   navigator.geolocation.getCurrentPosition(
-    (p) => setPin(active, p.coords.latitude, p.coords.longitude, "내 위치", true),
-    () => toast("위치 권한이 없어 내 위치를 쓸 수 없습니다"),
-    { enableHighAccuracy: true, timeout: 8000 },
+    (p) => {
+      locBtn.classList.remove("busy");
+      setPin(active, p.coords.latitude, p.coords.longitude, "내 위치", true, true);
+    },
+    (err) => {
+      locBtn.classList.remove("busy");
+      toast(err.code === 1 ? "위치 권한이 꺼져 있습니다. 브라우저 설정에서 허용해 주세요" : "내 위치를 찾지 못했습니다. 잠시 뒤 다시 시도해 주세요");
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
   );
+}
+function closeLocDialog() {
+  locDialog.hidden = true;
+  locBtn.focus();
+}
+locBtn.addEventListener("click", () => {
+  let seen = false;
+  try {
+    seen = !!localStorage.getItem(LOC_NOTICE);
+  } catch {
+    /* 저장소를 못 쓰면 매번 안내 */
+  }
+  if (seen) return locate();
+  locDialog.hidden = false;
+  $("locOk").focus();
+});
+$("locOk").addEventListener("click", () => {
+  locDialog.hidden = true;
+  try {
+    localStorage.setItem(LOC_NOTICE, "1");
+  } catch {
+    /* 무시 */
+  }
+  locate();
+});
+$("locCancel").addEventListener("click", closeLocDialog);
+locDialog.addEventListener("click", (e) => {
+  if (e.target === locDialog) closeLocDialog();
+});
+locDialog.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeLocDialog();
 });
 
 // ---------- 결과 화면 ----------
@@ -338,6 +396,7 @@ function render() {
   const a = pins.a?.results ? pins.a : undefined;
   const b = pins.b?.results ? pins.b : undefined;
   document.querySelector(".app-shell")?.classList.toggle("is-hello", !a && !b);
+  document.body.classList.toggle("has-result", !!(a || b));
   if (a && b) {
     resultEl.innerHTML = renderCompare(a, b);
     if (active !== "b") setActive("b");
@@ -371,14 +430,15 @@ function fmtPt(p: Pin) {
   return `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
 }
 
-function syncUrl() {
+/** includeMine=false면 내 위치 핀은 주소창에 넣지 않는다(공유를 누를 때만 넣는다). */
+function syncUrl(includeMine = false) {
   const u = new URL(location.href);
   u.search = "";
-  if (pins.a) {
+  if (pins.a && (!pins.a.mine || includeMine)) {
     u.searchParams.set("a", fmtPt(pins.a));
     if (pins.a.title) u.searchParams.set("an", pins.a.title.slice(0, 40));
   }
-  if (pins.b) {
+  if (pins.b && (!pins.b.mine || includeMine)) {
     u.searchParams.set("b", fmtPt(pins.b));
     if (pins.b.title) u.searchParams.set("bn", pins.b.title.slice(0, 40));
   }
@@ -386,7 +446,7 @@ function syncUrl() {
 }
 
 async function share() {
-  syncUrl();
+  syncUrl(true);
   const a = pins.a;
   const parts: string[] = [];
   if (a?.results) {
@@ -435,43 +495,167 @@ function showShareBox(text: string, url: string) {
 }
 
 // ---------- 검색 ----------
+// 글자를 치면 바로 후보를 보여 주고(0.25초 쉬면), 위·아래 키로 고르고, 빈 칸이면 최근 찾은 곳을 보여 준다.
+// 최근 찾은 곳은 이 기기(localStorage)에만 남는다.
 interface Hit {
   name: string;
   addr: string;
   lat: number;
   lng: number;
+  cat?: string;
 }
 const sug = $<HTMLUListElement>("suggest");
-$("search").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const q = $<HTMLInputElement>("q").value.trim();
-  if (!q) return;
+const qEl = $<HTMLInputElement>("q");
+const qClear = $<HTMLButtonElement>("qClear");
+const RECENT = "segwon.recent";
+let hits: Hit[] = [];
+let hl = -1;
+let qSeq = 0;
+let qTimer: ReturnType<typeof setTimeout> | undefined;
+
+function recent(): Hit[] {
+  try {
+    const r = JSON.parse(localStorage.getItem(RECENT) || "[]") as Hit[];
+    return Array.isArray(r) ? r.slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+function pushRecent(h: Hit) {
+  try {
+    const r = [h, ...recent().filter((x) => x.name !== h.name)].slice(0, 5);
+    localStorage.setItem(RECENT, JSON.stringify(r.map(({ name, addr, lat, lng, cat }) => ({ name, addr, lat, lng, cat }))));
+  } catch {
+    /* 저장 못 해도 검색은 된다 */
+  }
+}
+function openSug(html: string) {
+  sug.innerHTML = html;
   sug.hidden = false;
-  sug.innerHTML = `<li class="muted">찾는 중…</li>`;
+  qEl.setAttribute("aria-expanded", "true");
+}
+function closeSug() {
+  sug.hidden = true;
+  hl = -1;
+  qEl.setAttribute("aria-expanded", "false");
+  qEl.removeAttribute("aria-activedescendant");
+}
+function hilite(name: string, q: string): string {
+  const i = q ? name.indexOf(q) : -1;
+  if (i < 0) return esc(name);
+  return `${esc(name.slice(0, i))}<mark>${esc(name.slice(i, i + q.length))}</mark>${esc(name.slice(i + q.length))}`;
+}
+function showHits(list: Hit[], q: string, head = "") {
+  hits = list;
+  hl = -1;
+  if (!list.length) {
+    openSug(`<li class="muted">'${esc(q)}' 검색 결과가 없습니다. 동네 이름이나 도로명 주소로 찾아보세요</li>`);
+    return;
+  }
+  openSug(
+    head +
+      list
+        .map(
+          (h, i) =>
+            `<li role="presentation"><button type="button" role="option" id="sug${i}" data-i="${i}"><span class="sug-name">${hilite(h.name, q)}</span><span class="sug-sub">${h.cat ? `<span class="sug-cat">${esc(h.cat)}</span> · ` : ""}${esc(h.addr)}</span></button></li>`,
+        )
+        .join(""),
+  );
+}
+function showRecent() {
+  const r = recent();
+  if (!r.length) return closeSug();
+  showHits(r, "", `<li class="sug-head" role="presentation"><span>최근 찾은 곳</span><button type="button" id="recentClear">지우기</button></li>`);
+}
+function markHl() {
+  sug.querySelectorAll("button[data-i]").forEach((b, i) => b.classList.toggle("hl", i === hl));
+  if (hl >= 0) {
+    qEl.setAttribute("aria-activedescendant", `sug${hl}`);
+    sug.querySelector(`#sug${hl}`)?.scrollIntoView({ block: "nearest" });
+  }
+}
+function pick(h: Hit) {
+  closeSug();
+  qEl.value = h.name;
+  qClear.hidden = false;
+  qEl.blur();
+  pushRecent(h);
+  setPin(active, h.lat, h.lng, h.name, true);
+}
+async function runSearch(q: string, auto: boolean) {
+  const seq = ++qSeq;
+  if (!auto) openSug(`<li class="muted">찾는 중…</li>`);
   try {
     const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-    const hits = ((await r.json()) as { items: Hit[] }).items ?? [];
-    if (!hits.length) {
-      sug.innerHTML = `<li class="muted">검색 결과가 없습니다</li>`;
-      return;
-    }
-    sug.innerHTML = hits
-      .map((h, i) => `<li><button type="button" data-i="${i}"><b>${esc(h.name)}</b><span>${esc(h.addr)}</span></button></li>`)
-      .join("");
-    sug.querySelectorAll<HTMLButtonElement>("button").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        const h = hits[Number(btn.dataset.i)];
-        sug.hidden = true;
-        $<HTMLInputElement>("q").blur();
-        setPin(active, h.lat, h.lng, h.name, true);
-      }),
-    );
+    const list = ((await r.json()) as { items: Hit[] }).items ?? [];
+    if (seq !== qSeq || document.activeElement !== qEl && auto) return;
+    showHits(list, q);
   } catch {
-    sug.innerHTML = `<li class="muted">검색에 실패했습니다</li>`;
+    if (seq === qSeq) openSug(`<li class="muted">검색에 실패했습니다</li>`);
+  }
+}
+qEl.addEventListener("input", () => {
+  const q = qEl.value.trim();
+  qClear.hidden = !qEl.value;
+  clearTimeout(qTimer);
+  qSeq++;
+  if (q.length < 2) return q ? closeSug() : showRecent();
+  qTimer = setTimeout(() => runSearch(q, true), 250);
+});
+qEl.addEventListener("focus", () => {
+  if (sheet.mobile) sheet.set("peek");
+  const q = qEl.value.trim();
+  if (!q) showRecent();
+  else if (hits.length) showHits(hits, q);
+});
+qEl.addEventListener("keydown", (e) => {
+  const n = sug.hidden ? 0 : sug.querySelectorAll("button[data-i]").length;
+  if (e.key === "ArrowDown" && n) {
+    e.preventDefault();
+    hl = (hl + 1) % n;
+    markHl();
+  } else if (e.key === "ArrowUp" && n) {
+    e.preventDefault();
+    hl = (hl - 1 + n) % n;
+    markHl();
+  } else if (e.key === "Escape") {
+    closeSug();
+    qEl.blur();
+  } else if (e.key === "Enter" && hl >= 0 && hits[hl]) {
+    e.preventDefault();
+    pick(hits[hl]);
   }
 });
+$("search").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = qEl.value.trim();
+  if (!q) return;
+  clearTimeout(qTimer);
+  runSearch(q, false);
+});
+qClear.addEventListener("click", () => {
+  qEl.value = "";
+  qClear.hidden = true;
+  hits = [];
+  qEl.focus();
+  showRecent();
+});
+sug.addEventListener("mousedown", (e) => e.preventDefault()); // 후보를 누르는 동안 입력칸 초점 유지
+sug.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest("#recentClear")) {
+    try {
+      localStorage.removeItem(RECENT);
+    } catch {
+      /* 무시 */
+    }
+    return closeSug();
+  }
+  const btn = t.closest<HTMLButtonElement>("button[data-i]");
+  if (btn) pick(hits[Number(btn.dataset.i)]);
+});
 document.addEventListener("click", (e) => {
-  if (!(e.target as HTMLElement).closest(".top-header")) sug.hidden = true;
+  if (!(e.target as HTMLElement).closest(".search-wrap")) closeSug();
 });
 
 // ---------- 시작 ----------

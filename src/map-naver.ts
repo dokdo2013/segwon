@@ -147,8 +147,11 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
         return m;
       });
     },
-    flyTo(lat, lng, minZoom) {
-      map.morph(new N.LatLng(lat, lng), Math.max(map.getZoom(), minZoom));
+    flyTo(lat, lng, minZoom, offsetY = 0) {
+      const z = Math.max(map.getZoom(), minZoom);
+      // 시트가 가린 만큼 중심을 아래로 내려 핀이 보이는 영역 가운데 오게 한다(panBy는 이동 중 재귀 오류가 나서 쓰지 않음)
+      const dLat = offsetY ? (offsetY * 360 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** z) : 0;
+      map.morph(new N.LatLng(lat - dLat, lng), z);
     },
     zoomBy(delta) {
       map.setZoom(map.getZoom() + delta, true);

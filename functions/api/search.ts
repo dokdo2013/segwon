@@ -4,6 +4,7 @@ interface Hit {
   addr: string;
   lat: number;
   lng: number;
+  cat?: string;
 }
 
 const UA = "segwon.kr (+https://github.com/dokdo2013/segwon)";
@@ -24,7 +25,13 @@ async function kakao(q: string): Promise<Hit[]> {
   const out: Hit[] = [];
   for (const a of d.address ?? []) out.push({ name: a.addr, addr: "주소", lat: +a.lat, lng: +a.lon });
   for (const p of d.place ?? [])
-    out.push({ name: p.name, addr: kakaoAddr(p.new_address_disp || p.new_address) || p.address || "", lat: +p.lat, lng: +p.lon });
+    out.push({
+      name: p.name,
+      addr: kakaoAddr(p.new_address_disp || p.new_address) || p.address || "",
+      lat: +p.lat,
+      lng: +p.lon,
+      cat: p.last_cate_name || undefined,
+    });
   return out.filter((h) => Number.isFinite(h.lat) && Number.isFinite(h.lng)).slice(0, 10);
 }
 
