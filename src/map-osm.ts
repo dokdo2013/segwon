@@ -12,7 +12,7 @@ function circle(r: Ring): Feature {
     const t = (i / 64) * 2 * Math.PI;
     pts.push([r.lng + (r.km / (111.32 * Math.cos((r.lat * Math.PI) / 180))) * Math.cos(t), r.lat + (r.km / 111.32) * Math.sin(t)]);
   }
-  return { type: "Feature", properties: { color: r.color }, geometry: { type: "Polygon", coordinates: [pts] } };
+  return { type: "Feature", properties: { color: r.color, fop: r.fillOpacity, dash: r.dash ? 1 : 0 }, geometry: { type: "Polygon", coordinates: [pts] } };
 }
 
 export async function createOsmMap(container: string): Promise<MapView> {
@@ -23,7 +23,6 @@ export async function createOsmMap(container: string): Promise<MapView> {
     zoom: 12,
     attributionControl: { compact: true },
   });
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
   await new Promise<void>((resolve) => map.once("load", () => resolve()));
   for (const layer of map.getStyle().layers ?? []) {
     if (layer.type === "symbol" && (layer.layout as any)?.["text-field"]) {
@@ -32,36 +31,37 @@ export async function createOsmMap(container: string): Promise<MapView> {
   }
   map.addSource("rings", { type: "geojson", data: emptyFc() });
   map.addSource("stores", { type: "geojson", data: emptyFc() });
-  map.addLayer({ id: "rings-fill", type: "fill", source: "rings", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.07 } });
+  map.addLayer({ id: "rings-fill", type: "fill", source: "rings", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "fop"] } });
   map.addLayer({
     id: "rings-line",
     type: "line",
     source: "rings",
-    paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [2, 2] },
+    filter: ["==", ["get", "dash"], 1],
+    paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [2.7, 2] },
+  });
+  map.addLayer({
+    id: "rings-solid",
+    type: "line",
+    source: "rings",
+    filter: ["==", ["get", "dash"], 0],
+    paint: { "line-color": ["get", "color"], "line-width": 1.5 },
   });
   map.addLayer({
     id: "stores-dot",
     type: "circle",
     source: "stores",
-    paint: { "circle-radius": 6, "circle-color": ["get", "color"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 },
-  });
-  map.addLayer({
-    id: "stores-label",
-    type: "symbol",
-    source: "stores",
-    minzoom: 14,
-    layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.2], "text-anchor": "top" },
-    paint: { "text-color": "#333", "text-halo-color": "#fff", "text-halo-width": 1.5 },
+    paint: { "circle-radius": 4.5, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 },
   });
   map.on("click", "stores-dot", (e) => {
     const f = e.features?.[0];
     if (!f) return;
     new maplibregl.Popup({ offset: 10 })
       .setLngLat((f.geometry as any).coordinates)
-      .setHTML(`<b>${esc(String(f.properties.name))}</b><br>${esc(String(f.properties.info))}`)
+      .setHTML(`<div class="iw"><b>${esc(String(f.properties.name))}</b><br>${esc(String(f.properties.info))}</div>`)
       .addTo(map);
   });
 
+  new ResizeObserver(() => map.resize()).observe(map.getContainer());
   const markers: Partial<Record<PinId, maplibregl.Marker>> = {};
   return {
     kind: "osm",
@@ -100,6 +100,9 @@ export async function createOsmMap(container: string): Promise<MapView> {
     },
     flyTo(lat, lng, minZoom) {
       map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), minZoom) });
+    },
+    zoomBy(delta) {
+      map.zoomTo(map.getZoom() + delta);
     },
     fitBounds(a, b) {
       map.fitBounds(

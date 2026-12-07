@@ -7,6 +7,8 @@ export interface Ring {
   lng: number;
   km: number;
   color: string;
+  fillOpacity: number;
+  dash: boolean;
 }
 
 export interface StoreDot {
@@ -26,6 +28,7 @@ export interface MapView {
   setOverlays(rings: Ring[], dots: StoreDot[]): void;
   flyTo(lat: number, lng: number, minZoom: number): void;
   fitBounds(a: [number, number], b: [number, number]): void;
+  zoomBy(delta: number): void;
 }
 
 export const DEFAULT_CENTER: [number, number] = [37.5665, 126.978];
@@ -33,8 +36,11 @@ export const DEFAULT_CENTER: [number, number] = [37.5665, 126.978];
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** 위치 핀(Juice 지도 핀: 흰 물방울 + 점). A는 기본 색, B는 비교용 라벤더. */
 export function pinHtml(id: PinId): string {
-  return `<div class="pin pin-${id}"><span>${id.toUpperCase()}</span></div>`;
+  const stroke = id === "a" ? "#bb8177" : "#080808";
+  const dot = id === "a" ? "#c48b80" : "#c9b6ff";
+  return `<div class="pin pin-${id}"><svg viewBox="-1 -1 40 46" aria-label="${id.toUpperCase()} 위치"><path d="M19 0 C8 0 0 8 0 18 C0 30 19 44 19 44 C19 44 38 30 38 18 C38 8 30 0 19 0 Z" fill="#ffffff" stroke="${stroke}" stroke-width="2"/><circle cx="19" cy="18" r="6" fill="${dot}"/></svg></div>`;
 }
 
 /** 네이버 지도 Client ID: 빌드 때 VITE_NCP_MAP_KEY_ID. 공개 키(서비스 URL로 제한된다). */

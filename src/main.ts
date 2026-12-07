@@ -1,6 +1,7 @@
 import "./style.css";
 import { createMap, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
 import { SegwonData } from "./data";
+import { BRAND_UI } from "./brand-ui";
 import {
   fmtDistance,
   fmtWalk,
@@ -8,7 +9,6 @@ import {
   tierRadiusKm,
   type BrandResult,
   type Meta,
-  type Tier,
 } from "./geo";
 
 interface Pin {
@@ -43,17 +43,22 @@ let catFilter = "all";
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
 function toast(msg: string) {
   const t = $<HTMLDivElement>("toast");
   t.textContent = msg;
-  t.hidden = false;
-  clearTimeout((toast as any).timer);
-  (toast as any).timer = setTimeout(() => (t.hidden = true), 2200);
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2000);
 }
 
 // ---------- 지도 ----------
 let map: MapView | undefined;
-const TIER_COLOR: Record<Tier, string> = { 3: "#ff6b35", 10: "#2f80ed", 30: "#8e8e93" };
+/** 단계 색(Juice): 3분 청록, 10분 노랑, 30분 빨강 */
+const RING: Record<3 | 10, { color: string; fillOpacity: number; dash: boolean }> = {
+  3: { color: "#83c5b4", fillOpacity: 0.14, dash: false },
+  10: { color: "#ffdc4d", fillOpacity: 0.08, dash: true },
+};
 
 function drawOverlays() {
   if (!map) return;
@@ -62,7 +67,7 @@ function drawOverlays() {
   for (const id of ["a", "b"] as PinId[]) {
     const p = pins[id];
     if (!p) continue;
-    for (const t of [3, 10] as Tier[]) rings.push({ lat: p.lat, lng: p.lng, km: tierRadiusKm(t), color: TIER_COLOR[t] });
+    for (const t of [10, 3] as const) rings.push({ lat: p.lat, lng: p.lng, km: tierRadiusKm(t), ...RING[t] });
     for (const r of p.results ?? []) {
       if (!r.store || r.tier === null || r.tier === 30) continue;
       const b = meta.brands[r.brand];
@@ -70,10 +75,10 @@ function drawOverlays() {
       dots.push({
         lat: r.store.lat,
         lng: r.store.lng,
-        color: TIER_COLOR[r.tier],
+        color: BRAND_UI[b.id]?.color ?? "#555555",
         label: b.label,
         name: r.store.name,
-        info: `${b.label} · ${fmtDistance(r.km)} · 도보 ${fmtWalk(r.walkMin)}`,
+        info: `${b.label} · ${fmtWalk(r.walkMin)} · ${fmtDistance(r.km)}`,
       });
     }
   }
@@ -120,6 +125,7 @@ function setActive(id: PinId) {
   active = id;
   $("pinA").classList.toggle("active", id === "a");
   $("pinB").classList.toggle("active", id === "b");
+  $("modeIndicator").style.transform = `translateX(${id === "a" ? 0 : 100}%)`;
   if (id === "b" && !pins.b) toast("지도를 눌러 비교할 B 위치를 고르세요");
 }
 
@@ -135,9 +141,52 @@ $("locate").addEventListener("click", () => {
 });
 
 // ---------- 결과 화면 ----------
-function chip(r: BrandResult): string {
-  const b = meta.brands[r.brand];
-  return `<span class="chip t${r.tier}" title="${esc(b.name)} ${fmtWalk(r.walkMin)}">${esc(b.label)}</span>`;
+const ICON = {
+  pin: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"></path><circle cx="12" cy="11" r="2.5"></circle></svg>`,
+  share: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>`,
+  heart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>`,
+  compare: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line></svg>`,
+};
+const GROUP_ICON: Record<string, string> = {
+  편세권: `<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line>`,
+  커세권: `<path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>`,
+  버세권: `<path d="M4 11h16a1 1 0 0 1 1 1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1a1 1 0 0 1 1-1z"></path><path d="M5 11a7 7 0 0 1 14 0"></path><path d="M5 15v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"></path>`,
+  치세권: `<circle cx="12" cy="12" r="8"></circle><path d="M9 12h6"></path>`,
+  빵세권: `<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"></path><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"></path>`,
+  슈세권: `<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>`,
+  몰세권: `<path d="M3 9l1-5h16l1 5"></path><path d="M4 9v11h16V9"></path><path d="M9 20v-6h6v6"></path>`,
+  영세권: `<rect x="2" y="2" width="20" height="20" rx="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line>`,
+};
+
+function bundle(labels: string[]): string {
+  if (!labels.length) return "";
+  return `<div class="bundle-row${labels.length > 5 ? " wrap" : ""}" aria-label="묶음 세권">${labels
+    .map(
+      (g) =>
+        `<div class="bundle-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${GROUP_ICON[g] ?? ""}</svg><span>${g}</span></div>`,
+    )
+    .join("")}</div>`;
+}
+
+/** 브랜드 로고(로고가 없으면 브랜드 색 머리글자 배지) */
+function logo(id: string): string {
+  const u = BRAND_UI[id];
+  if (u?.logo) return `<img src="/logos/${id}.png" alt="" loading="lazy" decoding="async" />`;
+  return `<span class="mono" style="--c:${u?.color ?? "#999999"};--ink:${u?.monoInk ?? "#ffffff"}">${esc(u?.mono ?? "?")}</span>`;
+}
+
+function chips(rs: BrandResult[]): string {
+  if (!rs.length) return "";
+  const max = 5;
+  const items = rs
+    .slice(0, max)
+    .map((r) => {
+      const b = meta.brands[r.brand];
+      return `<div class="brand-chip"><span class="chip-logo">${logo(b.id)}</span>${esc(b.label)} <span class="brand-sub">· ${esc(b.name)}</span></div>`;
+    })
+    .join("");
+  const more = rs.length > max ? `<span class="chips-more">+${rs.length - max}</span>` : "";
+  return `<div class="chips-scroll" aria-label="세권 브랜드">${items}${more}</div>`;
 }
 
 /** 지점을 네이버 지도에서 연다(지점명 검색, 지도 중심은 지점 좌표). */
@@ -147,25 +196,38 @@ function naverLink(r: BrandResult): string {
   return `https://map.naver.com/p/search/${encodeURIComponent(r.store.name)}?c=${c}`;
 }
 
+function countText(r: BrandResult): string {
+  if (r.tier === 3 || r.tier === 10) return `10분 안 ${r.within[10]}곳`;
+  if (r.tier === 30) return "배달 추정";
+  return "권역 외";
+}
+
 function row(r: BrandResult): string {
   const b = meta.brands[r.brand];
   const s = r.store;
-  const tierTxt = r.tier === 3 ? "초세권" : r.tier === 10 ? "세권" : r.tier === 30 ? "배달 추정" : "";
-  const count = r.within[10] > 1 ? `<span class="cnt">10분 안 ${r.within[10]}곳</span>` : "";
-  return `<li class="row t${r.tier ?? "x"}">
-    <div class="rl"><b class="lbl">${esc(b.label)}</b><span class="tier">${tierTxt}</span></div>
-    <div class="rm">
-      <div class="bn">${esc(b.name)} ${count}</div>
-      <div class="sn">${s ? `<a href="${naverLink(r)}" target="_blank" rel="noopener">${esc(s.name)}</a>${s.suspect ? ' <span class="warn" title="최근 수집에서 보이지 않았습니다">확인 필요</span>' : ""}` : "지점 없음"}</div>
+  const branch = s
+    ? `<a href="${naverLink(r)}" target="_blank" rel="noopener">${esc(s.name)}</a>${s.suspect ? ' · <span class="row-warn" title="최근 수집에서 보이지 않았습니다">확인 필요</span>' : ""}`
+    : "지점 없음";
+  return `<li class="result-row" data-cat="${b.category}">
+    <div class="brand-logo-circle">${logo(b.id)}</div>
+    <div class="row-main">
+      <div class="row-top"><span class="row-segwon">${esc(b.label)}</span><span class="row-brand">${esc(b.name)}</span></div>
+      <div class="row-branch">${branch}</div>
     </div>
-    <div class="rr"><b>${fmtWalk(r.walkMin)}</b><span>${fmtDistance(r.km)}</span></div>
+    <div class="row-right">
+      <div class="row-time">${fmtWalk(r.walkMin)} · ${fmtDistance(r.km)}</div>
+      <div class="row-count">${countText(r)}</div>
+    </div>
   </li>`;
 }
 
 function catTabs(): string {
   const cats = ["all", ...Object.keys(CAT_NAMES)];
-  return `<div class="cats">${cats
-    .map((c) => `<button type="button" data-cat="${c}" class="${c === catFilter ? "on" : ""}">${c === "all" ? "전체" : CAT_NAMES[c]}</button>`)
+  return `<div class="cat-tabs" role="tablist" aria-label="업종 분류">${cats
+    .map(
+      (c) =>
+        `<button class="cat-tab${c === catFilter ? " active" : ""}" type="button" data-cat="${c}">${c === "all" ? "전체" : CAT_NAMES[c]}</button>`,
+    )
     .join("")}</div>`;
 }
 
@@ -173,25 +235,55 @@ function filtered(rs: BrandResult[]): BrandResult[] {
   return rs.filter((r) => catFilter === "all" || meta.brands[r.brand].category === catFilter);
 }
 
+const SECTIONS: { tier: 3 | 10 | 30 | null; badge: string; cls: string; title: string }[] = [
+  { tier: 3, badge: "도보 3분", cls: "tier-3m", title: "초세권" },
+  { tier: 10, badge: "도보 10분", cls: "tier-10m", title: "세권" },
+  { tier: 30, badge: "30분", cls: "tier-30m", title: "배달 추정권" },
+  { tier: null, badge: "그보다 멀어요", cls: "tier-far", title: "도보 30분 이상" },
+];
+
+function section(s: (typeof SECTIONS)[number], items: BrandResult[]): string {
+  if (!items.length) return "";
+  return `<div class="dist-section">
+    <h3 class="dist-header"><span class="dist-badge ${s.cls}">${s.badge}</span><span class="dist-title">${s.title} · ${items.length}</span></h3>
+    <ul class="result-list">${items.map(row).join("")}</ul>
+  </div>`;
+}
+
+function placeRow(title: string): string {
+  return `<div class="sheet-top-row">
+    <div class="place-name">${ICON.pin}<span>${esc(title)}</span></div>
+    <button class="icon-btn" id="shareIcon" type="button" aria-label="결과 공유">${ICON.share}</button>
+  </div>`;
+}
+
+function renderHello(): string {
+  return `<div class="hello">
+    <div class="headline-box"><span class="headline-sub">우리 집은</span><span class="headline-main">몇세권</span><span class="headline-sub">?</span></div>
+    <p>지도를 누르거나 주소를 검색하세요.<br>브랜드마다 가장 가까운 지점과 걸어서 몇 분인지 알려 드립니다.</p>
+    <div class="bundle-row">
+      ${SECTIONS.slice(0, 3).map((s) => `<span class="dist-badge ${s.cls}">${s.badge} ${s.title}</span>`).join("")}
+    </div>
+  </div>`;
+}
+
 function renderSingle(p: Pin): string {
   const rs = p.results!;
   const sm = summarize(meta, rs);
   const head = sm.segwon.length
-    ? `<h2>이 곳은 <b>${sm.segwon.length}세권</b></h2>`
-    : `<h2>걸어서 10분 안에는 세권이 없어요</h2>`;
-  const groups = sm.groups.length ? `<div class="groups">${sm.groups.map((g) => `<span class="grp">${g}</span>`).join("")}</div>` : "";
-  const chips = sm.segwon.length ? `<div class="chips">${sm.segwon.map(chip).join("")}</div>` : "";
+    ? `<div class="headline-box"><span class="headline-sub">이 곳은</span><span class="headline-main">${sm.segwon.length}세권</span><span class="headline-sub">입니다</span></div>`
+    : `<div class="headline-box"><span class="headline-sub">걸어서 10분 안에는</span><span class="headline-main">0세권</span></div>`;
   const list = filtered([...rs].sort((a, b) => a.walkMin - b.walkMin));
-  const sec = (title: string, items: BrandResult[]) =>
-    items.length ? `<h3>${title} <small>${items.length}</small></h3><ul class="rows">${items.map(row).join("")}</ul>` : "";
-  return `<div class="place"><span class="pdot pin-a">A</span> ${esc(p.title)}</div>
-    ${head}${groups}${chips}
-    <div class="actions"><button type="button" id="share">결과 공유</button><button type="button" id="cmp">${pins.b ? "B와 비교 중" : "다른 집과 비교"}</button></div>
+  return `${placeRow(p.title)}
+    ${head}
+    ${bundle(sm.groups)}
+    ${chips(sm.segwon)}
+    <div class="action-row">
+      <button class="action-btn" id="share" type="button">${ICON.heart}<span>결과 공유</span></button>
+      <button class="action-btn" id="cmp" type="button">${ICON.compare}<span>${pins.b ? "B와 비교 중" : "다른 집과 비교"}</span></button>
+    </div>
     ${catTabs()}
-    ${sec("도보 3분 · 초세권", list.filter((r) => r.tier === 3))}
-    ${sec("도보 10분 · 세권", list.filter((r) => r.tier === 10))}
-    ${sec("30분 · 배달 추정권", list.filter((r) => r.tier === 30))}
-    ${sec("그보다 멀어요", list.filter((r) => r.tier === null && r.store))}
+    ${SECTIONS.map((s) => section(s, list.filter((r) => (s.tier === null ? r.tier === null && r.store : r.tier === s.tier)))).join("")}
     <p class="note">도보 시간은 직선거리×1.3을 분당 67m로 나눈 추정입니다. 배달 가능 여부는 매장마다 다릅니다.</p>`;
 }
 
@@ -203,36 +295,58 @@ function renderCompare(a: Pin, b: Pin): string {
   let winA = 0;
   let winB = 0;
   const rows = filtered(ra)
-    .map((x, i) => [x, rb[i]] as const)
+    .map((x) => [x, rb[x.brand]] as const)
     .sort((p, q) => Math.min(p[0].walkMin, p[1].walkMin) - Math.min(q[0].walkMin, q[1].walkMin))
     .map(([x, y]) => {
       const bm = meta.brands[x.brand];
       const better = Math.abs(x.walkMin - y.walkMin) < 0.5 ? 0 : x.walkMin < y.walkMin ? 1 : 2;
       if (better === 1) winA++;
       if (better === 2) winB++;
-      return `<tr><th>${esc(bm.label)}<small>${esc(bm.name)}</small></th>
-        <td class="t${x.tier ?? "x"} ${better === 1 ? "win" : ""}">${fmtWalk(x.walkMin)}</td>
-        <td class="t${y.tier ?? "x"} ${better === 2 ? "win" : ""}">${fmtWalk(y.walkMin)}</td></tr>`;
+      return `<li class="result-row" data-cat="${bm.category}">
+        <div class="brand-logo-circle">${logo(bm.id)}</div>
+        <div class="row-main">
+          <div class="row-top"><span class="row-segwon">${esc(bm.label)}</span><span class="row-brand">${esc(bm.name)}</span></div>
+          <div class="row-branch">${better === 0 ? "비슷해요" : better === 1 ? "A가 더 가까워요" : "B가 더 가까워요"}</div>
+        </div>
+        <div class="cmp-times">
+          <div class="${better === 1 ? "win" : ""}"><div class="row-time">${fmtWalk(x.walkMin)}</div><div class="row-count">A</div></div>
+          <div class="${better === 2 ? "win" : ""}"><div class="row-time">${fmtWalk(y.walkMin)}</div><div class="row-count">B</div></div>
+        </div>
+      </li>`;
     })
     .join("");
-  return `<h2>A <b>${sa.segwon.length}세권</b> vs B <b>${sb.segwon.length}세권</b></h2>
-    <div class="cmp-head">
-      <div><span class="pdot pin-a">A</span> ${esc(a.title)}<div class="chips">${sa.segwon.map(chip).join("") || "-"}</div></div>
-      <div><span class="pdot pin-b">B</span> ${esc(b.title)}<div class="chips">${sb.segwon.map(chip).join("") || "-"}</div></div>
+  const head = (tag: string, p: Pin, sm: ReturnType<typeof summarize>) => `<div class="cmp-head">
+      <div class="place-name"><span class="cmp-tag ${tag}">${tag.toUpperCase()}</span><span>${esc(p.title)}</span></div>
+      <b>${sm.segwon.length}세권</b><small>${sm.groups.join(" · ") || "묶음 세권 없음"}</small>
+    </div>`;
+  return `<div class="sheet-top-row">
+      <div class="place-name">${ICON.compare.replace("<svg ", '<svg width="14" height="14" ')}<span>두 곳 비교</span></div>
+      <button class="icon-btn" id="shareIcon" type="button" aria-label="비교 공유">${ICON.share}</button>
     </div>
-    <p class="score">더 가까운 브랜드: A ${winA}개 · B ${winB}개</p>
-    <div class="actions"><button type="button" id="share">비교 공유</button><button type="button" id="clearB">비교 끝내기</button></div>
+    <div class="headline-box"><span class="headline-sub">A</span><span class="headline-main cmp">${sa.segwon.length}세권</span><span class="headline-sub">vs B</span><span class="headline-main cmp">${sb.segwon.length}세권</span></div>
+    <div class="cmp-heads">${head("a", a, sa)}${head("b", b, sb)}</div>
+    <p class="cmp-score">더 가까운 브랜드: A ${winA}개 · B ${winB}개</p>
+    <div class="action-row">
+      <button class="action-btn" id="share" type="button">${ICON.heart}<span>비교 공유</span></button>
+      <button class="action-btn" id="clearB" type="button">${ICON.compare}<span>비교 끝내기</span></button>
+    </div>
     ${catTabs()}
-    <table class="cmp"><thead><tr><th>브랜드</th><th>A 도보</th><th>B 도보</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <ul class="result-list">${rows}</ul>`;
 }
 
 function render() {
   const a = pins.a?.results ? pins.a : undefined;
   const b = pins.b?.results ? pins.b : undefined;
-  if (a && b) resultEl.innerHTML = renderCompare(a, b);
-  else if (a || b) resultEl.innerHTML = renderSingle((a ?? b)!);
-  else return;
-  resultEl.querySelectorAll<HTMLButtonElement>(".cats button").forEach((btn) =>
+  document.querySelector(".app-shell")?.classList.toggle("is-hello", !a && !b);
+  if (a && b) {
+    resultEl.innerHTML = renderCompare(a, b);
+    if (active !== "b") setActive("b");
+  } else if (a || b) resultEl.innerHTML = renderSingle((a ?? b)!);
+  else {
+    resultEl.innerHTML = renderHello();
+    return;
+  }
+  resultEl.querySelectorAll<HTMLButtonElement>(".cat-tab").forEach((btn) =>
     btn.addEventListener("click", () => {
       catFilter = btn.dataset.cat!;
       render();
@@ -240,6 +354,7 @@ function render() {
     }),
   );
   resultEl.querySelector("#share")?.addEventListener("click", share);
+  resultEl.querySelector("#shareIcon")?.addEventListener("click", share);
   resultEl.querySelector("#cmp")?.addEventListener("click", () => setActive("b"));
   resultEl.querySelector("#clearB")?.addEventListener("click", () => {
     map?.removePin("b");
@@ -249,7 +364,6 @@ function render() {
     render();
     drawOverlays();
   });
-  $("sheet").classList.add("has-result");
 }
 
 // ---------- 주소·공유 ----------
@@ -317,7 +431,7 @@ function showShareBox(text: string, url: string) {
       toast("링크를 길게 눌러 복사하세요");
     }
   });
-  resultEl.querySelector(".actions")?.after(box);
+  resultEl.querySelector(".action-row")?.after(box);
 }
 
 // ---------- 검색 ----------
@@ -357,7 +471,7 @@ $("search").addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("click", (e) => {
-  if (!(e.target as HTMLElement).closest(".top")) sug.hidden = true;
+  if (!(e.target as HTMLElement).closest(".top-header")) sug.hidden = true;
 });
 
 // ---------- 시작 ----------
@@ -366,6 +480,10 @@ function parsePt(v: string | null): [number, number] | null {
   const [la, ln] = v.split(",").map(Number);
   return Number.isFinite(la) && Number.isFinite(ln) ? [la, ln] : null;
 }
+
+$("zoomIn").addEventListener("click", () => map?.zoomBy(1));
+$("zoomOut").addEventListener("click", () => map?.zoomBy(-1));
+render();
 
 (async () => {
   const mapReady = createMap("map")
@@ -387,6 +505,7 @@ function parsePt(v: string | null): [number, number] | null {
   const n = meta.brands.filter((b) => b.count > 0).length;
   const total = meta.brands.reduce((s, b) => s + b.count, 0);
   $("dataDate").textContent = `데이터 기준 ${meta.date} · ${n}개 브랜드 ${total.toLocaleString("ko-KR")}개 지점`;
+  $("headerMeta").textContent = `${n}개 브랜드 · ${total.toLocaleString("ko-KR")}개 지점`;
   await mapReady;
   const q = new URLSearchParams(location.search);
   const a = parsePt(q.get("a"));

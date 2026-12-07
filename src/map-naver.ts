@@ -42,8 +42,7 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
   const map = new N.Map(container, {
     center: new N.LatLng(DEFAULT_CENTER[0], DEFAULT_CENTER[1]),
     zoom: 13,
-    zoomControl: true,
-    zoomControlOptions: { position: N.Position.RIGHT_BOTTOM, style: N.ZoomControlStyle.SMALL },
+    zoomControl: false,
     scaleControl: false,
     mapDataControl: false,
     logoControlOptions: { position: N.Position.BOTTOM_LEFT },
@@ -68,6 +67,14 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
     throw new Error("네이버 지도 인증 실패(Client ID·서비스 URL 확인)");
   }
 
+  // 처음 화면에서 결과 화면으로 바뀌면 지도 칸 높이가 달라진다. 중심을 지키며 크기를 맞춘다.
+  const el = document.getElementById(container)!;
+  new ResizeObserver(() => {
+    const c = map.getCenter();
+    map.setSize(new N.Size(el.clientWidth, el.clientHeight));
+    map.setCenter(c);
+  }).observe(el);
+
   const pinMarkers: Partial<Record<PinId, any>> = {};
   let rings: any[] = [];
   let dots: any[] = [];
@@ -90,7 +97,7 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
         position: new N.LatLng(lat, lng),
         draggable: true,
         zIndex: 200,
-        icon: { content: pinHtml(id), anchor: new N.Point(15, 36) },
+        icon: { content: pinHtml(id), anchor: new N.Point(19, 44) },
       });
       N.Event.addListener(m, "click", () => (overlayClickAt = Date.now()));
       N.Event.addListener(m, "dragend", () => {
@@ -114,11 +121,11 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
             center: new N.LatLng(r.lat, r.lng),
             radius: r.km * 1000,
             strokeColor: r.color,
-            strokeOpacity: 0.9,
+            strokeOpacity: 1,
             strokeWeight: 1.5,
-            strokeStyle: "shortdash",
+            strokeStyle: r.dash ? "shortdash" : "solid",
             fillColor: r.color,
-            fillOpacity: 0.07,
+            fillOpacity: r.fillOpacity,
             clickable: false,
           }),
       );
@@ -128,8 +135,8 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
           position: new N.LatLng(d.lat, d.lng),
           zIndex: 100,
           icon: {
-            content: `<div class="sdot" style="--c:${d.color}"><i></i><span>${esc(d.label)}</span></div>`,
-            anchor: new N.Point(7, 7),
+            content: `<div class="sdot" style="--c:${d.color}" title="${esc(d.label)}"><i></i></div>`,
+            anchor: new N.Point(6, 6),
           },
         });
         N.Event.addListener(m, "click", () => {
@@ -142,6 +149,9 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
     },
     flyTo(lat, lng, minZoom) {
       map.morph(new N.LatLng(lat, lng), Math.max(map.getZoom(), minZoom));
+    },
+    zoomBy(delta) {
+      map.setZoom(map.getZoom() + delta, true);
     },
     fitBounds(a, b) {
       const bounds = new N.LatLngBounds(
