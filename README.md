@@ -36,7 +36,7 @@
 
 - 브랜드 **62개**, 지점 **106,900개** (카카오맵 웹 검색, 2026-12-07 수집).
 - 수록률: 공공데이터 상가(상권)정보(2026년 9월 기준 파일 `_202609.csv`)와 200m 대조로 잰 60개 브랜드 중 **50개가 80% 이상**, 중앙값 **91%**.
-  - **주요 브랜드**(원장 지점 300개 이상 40개)는 공공 대조를 잰 39개 중 **37개(95%)가 80% 이상**. 브랜드별 값은 아래 표와 [`docs/COVERAGE.md`](docs/COVERAGE.md)의 "주요 브랜드 수록률" 절. 브랜드별 수록 수·상가정보 수·카카오 총건수·수록률과 출처·기준일은 [`docs/COVERAGE.md`](docs/COVERAGE.md), 같은 값을 기계가 읽는 한 줄 표로는 [`docs/BRANDS.csv`](docs/BRANDS.csv)(열마다 출처·기준일 포함).
+  - "주요 브랜드" 정의는 목표에 없어 정하지 않았고, 주요 브랜드 80% 판정은 미정입니다(지점 수 구간별 참고 값은 [`docs/COVERAGE.md`](docs/COVERAGE.md)). 브랜드별 수록 수·상가정보 수·카카오 총건수·수록률과 출처·기준일은 [`docs/COVERAGE.md`](docs/COVERAGE.md), 같은 값을 기계가 읽는 한 줄 표로는 [`docs/BRANDS.csv`](docs/BRANDS.csv)(열마다 출처·기준일 포함).
   - 대형마트(이마트·홈플러스)·커피빈·엔제리너스처럼 매장 안 입점·이름 표기가 다양한 브랜드는 낮게 나옵니다(상가정보 쪽 폐점·표기 차이도 섞여 있음).
 - 전국 무작위 좌표 시험: 17개 시도 × 12곳 + 섬 12곳 = 고유 좌표 216곳(섬은 실제 시도로 셈). 최근 측정 결과는 [`docs/SMOKE.json`](docs/SMOKE.json)(측정 시각·측정한 운영 commit·응답 시간 포함)과 [`docs/SMOKE.md`](docs/SMOKE.md), 화면(지도 탭·검색·두 곳 비교·공유 링크) 확인은 [`docs/UI-CHECK.md`](docs/UI-CHECK.md). `python3 pipeline/audit.py`가 이 좌표들을 운영 API에 다시 넣어 유효성·시도별 수를 다시 센다.
 - 누구나 다시 세기: `python3 pipeline/audit.py` (토큰·로컬 데이터 없이 공개 주소만 씀). 운영 `/version.json` commit = GitHub main, 운영 브랜드·지점 수, 배포된 data commit의 수록률, `docs/SMOKE.json` 좌표 216곳을 운영 API에 다시 넣은 유효성·시도별 수, 갱신 cron·폐점 규칙을 한 번에 출력하고 어긋나면 exit 1.
