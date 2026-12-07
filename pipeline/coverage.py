@@ -139,6 +139,20 @@ def main():
             f"| {r['label']} | {r['name']} | {r['ours']:,} | {r['public']:,} | {pct(r['recall_public'])} | - | - |"
         )
     lines += ["", "\\* 상호명이 브랜드로 시작하는 업소가 너무 적어 '브랜드 이름을 포함'으로 넓혀 센 수.", ""]
+    # 브랜드별 한 줄 표(다른 도구에서 바로 읽도록) — 열마다 출처·기준일을 붙인다
+    import csv as _csv
+    with open(os.path.join(ROOT, "docs", "BRANDS.csv"), "w", newline="", encoding="utf-8") as fh:
+        w = _csv.writer(fh)
+        w.writerow(["brand_id", "brand", "label", "category", "ours_stores", "official_hq_count", "official_source", "official_date",
+                    "public_denominator", "public_source", "public_date", "public_match", "recall_public", "denominator_state",
+                    "kakao_search_total", "kakao_source", "kakao_date", "kakao_kind", "vs_kakao"])
+        for r in rows:
+            w.writerow([r["id"], r["name"], r["label"], r["category"], r["ours"], "", "", "",
+                        r["public"], "소상공인시장진흥공단 상가(상권)정보 CSV", edition_text(edition), r["public_match"],
+                        "" if r["recall_public"] is None else f"{r['recall_public']:.4f}",
+                        "too_few" if r["recall_public"] is None else "measured",
+                        r["kakao_total"] if r["kakao_total"] is not None else "", "카카오맵 브랜드 검색 총건수", kakao_date or "",
+                        "search_hits(지점 수 아님)", "" if r["vs_kakao"] is None else f"{r['vs_kakao']:.4f}"])
     os.makedirs(os.path.join(ROOT, "docs"), exist_ok=True)
     open(os.path.join(ROOT, "docs", "COVERAGE.md"), "w", encoding="utf-8").write("\n".join(lines))
     for r in rows:
