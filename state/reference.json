@@ -1,0 +1,255 @@
+{
+ "brands": {
+  "cu": {
+   "kakao_total": 30804,
+   "public": 16808
+  },
+  "gs25": {
+   "kakao_total": 32960,
+   "public": 18678
+  },
+  "seven": {
+   "kakao_total": 18499,
+   "public": 9819
+  },
+  "emart24": {
+   "kakao_total": 6371,
+   "public": 5641
+  },
+  "starbucks": {
+   "kakao_total": 2824,
+   "public": 2258
+  },
+  "twosome": {
+   "kakao_total": 1874,
+   "public": 1623
+  },
+  "ediya": {
+   "kakao_total": 2286,
+   "public": 2161
+  },
+  "mega": {
+   "kakao_total": 4516,
+   "public": 4293
+  },
+  "compose": {
+   "kakao_total": 3217,
+   "public": 3064
+  },
+  "paik": {
+   "kakao_total": 1852,
+   "public": 1764
+  },
+  "hollys": {
+   "kakao_total": 457,
+   "public": 396
+  },
+  "paulbassett": {
+   "kakao_total": 172,
+   "public": 124
+  },
+  "coffeebean": {
+   "kakao_total": 212,
+   "public": 305
+  },
+  "pascucci": {
+   "kakao_total": 493,
+   "public": 341
+  },
+  "angelinus": {
+   "kakao_total": 238,
+   "public": 181
+  },
+  "theventi": {
+   "kakao_total": 1360,
+   "public": 1310
+  },
+  "mammoth": {
+   "kakao_total": 928,
+   "public": 846
+  },
+  "gongcha": {
+   "kakao_total": 884,
+   "public": 741
+  },
+  "mcdonalds": {
+   "kakao_total": 653,
+   "public": 88
+  },
+  "burgerking": {
+   "kakao_total": 681,
+   "public": 342
+  },
+  "lotteria": {
+   "kakao_total": 1370,
+   "public": 1205
+  },
+  "momstouch": {
+   "kakao_total": 1532,
+   "public": 1482
+  },
+  "kfc": {
+   "kakao_total": 311,
+   "public": 286
+  },
+  "nobrandburger": {
+   "kakao_total": 288,
+   "public": 235
+  },
+  "frank": {
+   "kakao_total": 503,
+   "public": 478
+  },
+  "subway": {
+   "kakao_total": 1082,
+   "public": 677
+  },
+  "dominos": {
+   "kakao_total": 499,
+   "public": 471
+  },
+  "pizzahut": {
+   "kakao_total": 257,
+   "public": 147
+  },
+  "papajohns": {
+   "kakao_total": 290,
+   "public": 269
+  },
+  "bbq": {
+   "kakao_total": 2093,
+   "public": 1912
+  },
+  "bhc": {
+   "kakao_total": 2214,
+   "public": 1937
+  },
+  "kyochon": {
+   "kakao_total": 1388,
+   "public": 1393
+  },
+  "goobne": {
+   "kakao_total": 1268,
+   "public": 1106
+  },
+  "puradak": {
+   "kakao_total": 719,
+   "public": 692
+  },
+  "parisbaguette": {
+   "kakao_total": 3354,
+   "public": 3231
+  },
+  "touslesjours": {
+   "kakao_total": 1279,
+   "public": 1201
+  },
+  "baskin": {
+   "kakao_total": 1759,
+   "public": 1684
+  },
+  "dunkin": {
+   "kakao_total": 666,
+   "public": 541
+  },
+  "sulbing": {
+   "kakao_total": 670,
+   "public": 625
+  },
+  "kimbapheaven": {
+   "kakao_total": 1216,
+   "public": 984
+  },
+  "bonjuk": {
+   "kakao_total": 1707,
+   "public": 1634
+  },
+  "hongkong": {
+   "kakao_total": 290,
+   "public": 279
+  },
+  "daiso": {
+   "kakao_total": 2095,
+   "public": 376
+  },
+  "oliveyoung": {
+   "kakao_total": 1381,
+   "public": 221
+  },
+  "artbox": {
+   "kakao_total": 303,
+   "public": 188
+  },
+  "abcmart": {
+   "kakao_total": 354,
+   "public": 1
+  },
+  "muji": {
+   "kakao_total": 50,
+   "public": 35
+  },
+  "emart": {
+   "kakao_total": 14938,
+   "public": 321
+  },
+  "homeplus": {
+   "kakao_total": 5095,
+   "public": 216
+  },
+  "lottemart": {
+   "kakao_total": 6254,
+   "public": 79
+  },
+  "costco": {
+   "kakao_total": 209,
+   "public": 2
+  },
+  "traders": {
+   "kakao_total": 389,
+   "public": 16
+  },
+  "ikea": {
+   "kakao_total": 110,
+   "public": 37
+  },
+  "nobrand": {
+   "kakao_total": 672,
+   "public": 207
+  },
+  "emarteveryday": {
+   "kakao_total": 365,
+   "public": 213
+  },
+  "lottesuper": {
+   "kakao_total": 794,
+   "public": 127
+  },
+  "gsfresh": {
+   "kakao_total": 880,
+   "public": 308
+  },
+  "homeplusexp": {
+   "kakao_total": 292,
+   "public": 220
+  },
+  "hanaro": {
+   "kakao_total": 3872,
+   "public": 42
+  },
+  "cgv": {
+   "kakao_total": 673,
+   "public": 31
+  },
+  "megabox": {
+   "kakao_total": 265,
+   "public": 23
+  },
+  "lottecinema": {
+   "kakao_total": 420,
+   "public": 93
+  }
+ },
+ "kakao_date": "2026-12-09",
+ "public_source": "raw",
+ "public_edition": "202609"
+}
