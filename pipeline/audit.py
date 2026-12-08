@@ -123,10 +123,14 @@ def main():
     # 6) 갱신·폐점 규칙(배포 commit 의 코드)
     wf = gh_raw(commit, ".github/workflows/data.yml", raw=True)
     bp = gh_raw(commit, "pipeline/build.py", raw=True)
-    cron = re.search(r'cron:\s*"([^"]+)"', wf)
+    # 정기 실행: Cloudflare Workers Cron(workers/refresh-cron)이 data.yml 을 workflow_dispatch 로 시작한다
+    wt = gh_raw(commit, "workers/refresh-cron/wrangler.toml", raw=True) or ""
+    wk = gh_raw(commit, "workers/refresh-cron/worker.js", raw=True) or ""
+    m = re.search(r'crons\s*=\s*\[\s*"([^"]+)"', wt)
+    cron = m if (m and "workflow_dispatch" in wf and "data.yml" in wk and "dispatches" in wk) else None
     close = bool(re.search(r"^CLOSE_AFTER = 3", bp, re.M)) and '"closed" if r["miss"] >= CLOSE_AFTER else "suspect"' in bp
     out["refresh"] = {"cron": cron.group(1) if cron else None, "close_after_3": close}
-    print(f"[갱신·폐점] data.yml cron={out['refresh']['cron']} · build.py miss≥1 suspect, miss≥3 closed 규칙={close}")
+    print(f"[갱신·폐점] Workers cron(→ data.yml workflow_dispatch)={out['refresh']['cron']} · build.py miss≥1 suspect, miss≥3 closed 규칙={close}")
     if not cron or not close:
         fails.append("갱신·폐점 규칙 없음")
 

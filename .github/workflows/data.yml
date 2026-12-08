@@ -1,11 +1,9 @@
 name: Refresh store data
 
-# 매주 월요일 03:23 KST(일요일 18:23 UTC)에 전국 지점을 다시 모으고 배포한다.
-# 정각(분 0)은 GitHub 스케줄 부하가 몰려 실행이 빠질 수 있어(2026-12-08 03:00 KST 실행 누락) 분을 비켜 둔다.
+# 매주 월요일 03:23 KST에 전국 지점을 다시 모으고 배포한다.
+# 정기 실행은 Cloudflare Workers Cron(workers/refresh-cron, "23 18 * * SUN")이 workflow_dispatch로 시작한다.
+# 이 레포에서는 GitHub schedule 이벤트가 생성되지 않았다(2026-12-08 03:00·12:41·18:19 KST 모두 누락).
 on:
-  schedule:
-    - cron: "23 18 * * 0"
-    - cron: "19 9 8 12 *" # 1회 확인용(2026-12-08 18:19 KST): 12:41 확인 스케줄도 생성되지 않아 다시 확인. 확인 뒤 지운다
   workflow_dispatch:
     inputs:
       brands:
