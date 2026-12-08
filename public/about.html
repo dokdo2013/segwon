@@ -28,7 +28,7 @@ a{color:#2f80ed}.mut{color:#6b6b70;font-size:14px}
 <h2>데이터</h2>
 <ul>
 <li>지점 목록: 카카오맵 공개 웹 검색 결과를 브랜드·지역별로 모아 정리합니다(브랜드 필드와 업종으로 걸러 주차장·충전소 같은 부속 장소를 뺍니다).</li>
-<li>갱신: GitHub Actions가 정기적으로 다시 모읍니다. 화면 아래 "데이터 기준"이 마지막 갱신일입니다.</li>
+<li>갱신: 매주 월요일 새벽 GitHub Actions가 다시 모읍니다(Cloudflare Workers 정기 실행이 시작). 화면 아래 "데이터 기준"이 마지막 갱신일입니다.</li>
 <li>폐점 처리: 이번 수집에 보이지 않은 지점은 <b>확인 필요</b>로 표시하고, 연속 3번 보이지 않으면 뺍니다. 한 브랜드의 지점 수가 직전보다 30% 넘게 줄면 수집 오류로 보고 그 브랜드는 갱신하지 않습니다.</li>
 <li>지도: <a href="https://www.ncloud.com/product/applicationService/maps">네이버 지도</a>(NAVER Cloud Platform Maps). 네이버 지도를 불러오지 못하면 <a href="https://openfreemap.org">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 지도로 바뀝니다. 지점 이름을 누르면 네이버 지도에서 열립니다. 주소 검색: 카카오맵 검색, OSM Nominatim.</li>
 </ul>
