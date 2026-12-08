@@ -4,7 +4,8 @@
   (상가정보에는 이미 문을 닫은 곳·좌표 오차가 섞여 있어 100%가 나올 수 없다. 낮은 쪽 추정치다)
 - vs_kakao: 우리 지점 수 / 카카오 검색 총건수(총건수에는 부속 장소가 섞여 있어 역시 낮은 쪽 추정치다)
 
-사용: python3 pipeline/coverage.py --sangga DIR
+사용: python3 pipeline/coverage.py --sangga DIR   (상가정보 CSV로 다시 세고 pipeline/public_points.json.gz도 새로 쓴다, 분기마다)
+      python3 pipeline/coverage.py                (커밋된 public_points.json.gz로 다시 센다, 주간 갱신마다)
 결과: docs/COVERAGE.md, state/coverage.json
 """
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import argparse
 import csv
 import glob
+import gzip
 import json
 import os
 import re
@@ -40,28 +42,13 @@ def edition_text(ed: str | None) -> str:
     return f"{ed[:4]}년 {int(ed[4:])}월 기준(파일 `_{ed}.csv`)" if ed else "기준 연월 미기록"
 
 
-def proj(lat, lng):
-    return np.stack([np.asarray(lng) * KM_LAT * COS, np.asarray(lat) * KM_LAT], axis=-1)
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--sangga", required=True)
-    a = ap.parse_args()
-    brands = json.load(open(os.path.join(ROOT, "pipeline", "brands.json"), encoding="utf-8"))
-    meta = json.load(open(os.path.join(ROOT, "public", "data", "meta.json"), encoding="utf-8"))
-    ref_all = json.load(open(os.path.join(ROOT, "pipeline", "reference.json"), encoding="utf-8"))
-    ref = ref_all["brands"]
-    ours: dict[str, list] = {}
-    for f in glob.glob(os.path.join(ROOT, "public", "data", "t", "*.json")):
-        d = json.load(open(f, encoding="utf-8"))
-        for b, la, ln in zip(d["b"], d["la"], d["ln"]):
-            ours.setdefault(meta["brands"][b]["id"], []).append((la, ln))
+def scan_sangga(d: str, brands: list) -> tuple[dict, dict]:
+    """상가정보 CSV에서 브랜드로 보이는 업소 좌표를 모은다. (상호가 브랜드로 시작, 브랜드 이름 포함)"""
     anchored = {b["id"]: re.compile(b["re"]) for b in brands}
     loose = {b["id"]: re.compile(b["re"].lstrip("^")) for b in brands}
     pub_a: dict[str, list] = {k: [] for k in anchored}
     pub_l: dict[str, list] = {k: [] for k in anchored}
-    for f in glob.glob(os.path.join(a.sangga, "*.csv")):
+    for f in sorted(glob.glob(os.path.join(d, "*.csv"))):
         with open(f, encoding="utf-8-sig", newline="") as fh:
             r = csv.reader(fh)
             next(r)
@@ -79,6 +66,42 @@ def main():
                     if loose[k].search(n):
                         pub_l[k].append((lat, lng))
                         break
+    return pub_a, pub_l
+
+
+def proj(lat, lng):
+    return np.stack([np.asarray(lng) * KM_LAT * COS, np.asarray(lat) * KM_LAT], axis=-1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sangga", default="")
+    ap.add_argument("--points", default=os.path.join(ROOT, "pipeline", "public_points.json.gz"))
+    a = ap.parse_args()
+    brands = json.load(open(os.path.join(ROOT, "pipeline", "brands.json"), encoding="utf-8"))
+    meta = json.load(open(os.path.join(ROOT, "public", "data", "meta.json"), encoding="utf-8"))
+    ref_all = json.load(open(os.path.join(ROOT, "pipeline", "reference.json"), encoding="utf-8"))
+    ref = ref_all["brands"]
+    ours: dict[str, list] = {}
+    for f in glob.glob(os.path.join(ROOT, "public", "data", "t", "*.json")):
+        d = json.load(open(f, encoding="utf-8"))
+        for b, la, ln in zip(d["b"], d["la"], d["ln"]):
+            ours.setdefault(meta["brands"][b]["id"], []).append((la, ln))
+    if a.sangga:
+        pub_a, pub_l = scan_sangga(a.sangga, brands)
+        edition = sangga_edition(a.sangga)
+        with gzip.open(a.points, "wt", encoding="utf-8") as fh:
+            json.dump({"edition": edition, "near_m": NEAR_M,
+                       "anchored": {k: [[round(x, 6) for x in p] for p in v] for k, v in pub_a.items()},
+                       "loose": {k: [[round(x, 6) for x in p] for p in v] for k, v in pub_l.items()}},
+                      fh, ensure_ascii=False, separators=(",", ":"))
+        source = os.path.basename(os.path.normpath(a.sangga))
+    else:
+        pts = json.load(gzip.open(a.points, "rt", encoding="utf-8"))
+        edition = pts.get("edition")
+        pub_a = {b["id"]: [tuple(p) for p in pts["anchored"].get(b["id"], [])] for b in brands}
+        pub_l = {b["id"]: [tuple(p) for p in pts["loose"].get(b["id"], [])] for b in brands}
+        source = os.path.basename(a.points)
     rows = []
     for b in brands:
         bid = b["id"]
@@ -97,10 +120,9 @@ def main():
             "public": len(pub), "public_match": mode, "recall_public": recall,
             "kakao_total": kt, "vs_kakao": (len(mine) / kt) if kt else None,
         })
-    edition = sangga_edition(a.sangga)
     kakao_date = ref_all.get("kakao_date")
     os.makedirs(os.path.join(ROOT, "state"), exist_ok=True)
-    json.dump({"date": meta["date"], "sangga": os.path.basename(os.path.normpath(a.sangga)), "sangga_edition": edition,
+    json.dump({"date": meta["date"], "sangga": source, "sangga_edition": edition,
                "kakao_date": kakao_date, "brands": rows},
               open(os.path.join(ROOT, "state", "coverage.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
