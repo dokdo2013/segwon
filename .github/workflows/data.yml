@@ -5,7 +5,7 @@ name: Refresh store data
 on:
   schedule:
     - cron: "23 18 * * 0"
-    - cron: "41 3 8 12 *" # 1회 확인용(2026-12-08 12:41 KST): 정기 실행이 실제로 도는지 확인한 뒤 지운다
+    - cron: "19 9 8 12 *" # 1회 확인용(2026-12-08 18:19 KST): 12:41 확인 스케줄도 생성되지 않아 다시 확인. 확인 뒤 지운다
   workflow_dispatch:
     inputs:
       brands:
