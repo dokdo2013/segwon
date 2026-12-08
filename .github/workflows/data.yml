@@ -102,6 +102,11 @@ jobs:
       - name: Verify nearest-store correctness
         run: python pipeline/verify.py --n 3000
 
+      - name: Coverage (공공 상가정보 대조, 커밋된 pipeline/public_points.json.gz)
+        # 이번 원장으로 수록률을 다시 세어 state/coverage.json(data 브랜치로 감)을 새로 쓴다.
+        # 상가정보 좌표는 분기마다 `coverage.py --sangga DIR`로 새로 만들어 커밋한다.
+        run: python pipeline/coverage.py
+
       - name: Publish to data branch (single commit)
         run: |
           set -e
