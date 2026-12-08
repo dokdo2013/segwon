@@ -29,7 +29,7 @@
 - **원장과 폐점 처리**([`pipeline/build.py`](pipeline/build.py)):
   - 이번 수집에 보이면 `active`. 안 보이면 `miss+1`, 화면에 "확인 필요"(`suspect`), **연속 3번** 안 보이면 `closed`로 뺍니다.
   - 품질 게이트: 한 브랜드의 지점 수가 직전보다 30% 넘게 줄거나 수집이 실패하면 그 브랜드는 원장을 바꾸지 않습니다.
-- **갱신**: 매주 월요일 03:23(KST) Cloudflare Workers Cron([`workers/refresh-cron`](workers/refresh-cron))이 GitHub Actions [`data.yml`](.github/workflows/data.yml)을 시작해 다시 모아 `data` 브랜치에 올리고 배포합니다(이 레포에서 GitHub schedule 이벤트가 생성되지 않아 바꿈). 화면 아래 "데이터 기준"이 마지막 갱신일입니다.
+- **갱신**: 매주 월요일 03:23(KST) Cloudflare Workers Cron([`workers/refresh-cron`](workers/refresh-cron))이 GitHub Actions [`data.yml`](.github/workflows/data.yml)을 시작해 다시 모아(브랜드를 지난 지점 수 기준 10묶음으로 나눠 동시에 수집, [`pipeline/shards.py`](pipeline/shards.py)) `data` 브랜치에 올리고 배포합니다(이 레포에서 GitHub schedule 이벤트가 생성되지 않아 바꿈). 화면 아래 "데이터 기준"이 마지막 갱신일입니다.
 - **참조 수**: [`pipeline/refcount.py`](pipeline/refcount.py)가 카카오 검색 총건수와 소상공인시장진흥공단 상가(상권)정보 수를 [`pipeline/reference.json`](pipeline/reference.json)에 남깁니다.
 
 ## 현황 (2026-12-07 기준)

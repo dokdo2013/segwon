@@ -3,7 +3,8 @@
 검색어 하나는 최대 약 500건만 주므로, 전국 검색이 잘리면 시군구로, 시군구도 잘리면 읍면동으로 나눈다.
 결과: data/raw/kakao/<brand>.jsonl (지점 한 줄씩, confirmid 기준 중복 제거)
 
-사용: python3 pipeline/collect.py [--brands id1,id2] [--workers 6]
+사용: python3 pipeline/collect.py [--brands id1,id2] [--workers 6] [--region-workers 3]
+(--region-workers: 한 브랜드 안에서 시군구 검색을 동시에 돈다. 큰 브랜드(편의점) 수집 시간을 줄인다)
 """
 from __future__ import annotations
 
@@ -61,7 +62,7 @@ def slim(p: dict) -> dict:
 
 
 class Collector:
-    def __init__(self, brand: dict, regions: dict, delay: float, log):
+    def __init__(self, brand: dict, regions: dict, delay: float, log, region_workers: int = 1):
         self.b = brand
         self.m = kakao.BrandMatcher(brand)
         self.regions = regions
@@ -70,13 +71,16 @@ class Collector:
         self.requests = 0
         self.truncated_leaf = []
         self.log = log
+        self.region_workers = max(1, region_workers)
+        self._lock = threading.Lock()
 
     def run_query(self, q: str):
         places, total = kakao.search_all(q, delay=self.delay)
-        self.requests += max(1, (len(places) + kakao.PAGE_SIZE - 1) // kakao.PAGE_SIZE)
-        for p in places:
-            if self.m.match(p) and keep(p):
-                self.found[str(p.get("confirmid"))] = slim(p)
+        hits = [slim(p) for p in places if self.m.match(p) and keep(p)]
+        with self._lock:
+            self.requests += max(1, (len(places) + kakao.PAGE_SIZE - 1) // kakao.PAGE_SIZE)
+            for h in hits:
+                self.found[h["id"]] = h
         return len(places), total, len(places) >= TRUNC
 
     def run(self):
@@ -84,15 +88,19 @@ class Collector:
         n, total, trunc = self.run_query(q)
         if n < TRUNC:
             return
-        for sido, sggs in self.regions.items():
-            for sgg, dongs in sggs.items():
-                pre = region_prefix(sido, sgg)
-                n, total, _ = self.run_query(f"{pre} {q}")
-                if n >= TRUNC:
-                    for dong in dongs:
-                        n2, _, _ = self.run_query(f"{pre} {dong} {q}")
-                        if n2 >= TRUNC:
+        def sgg_job(item):
+            pre, dongs = item
+            n, _, _ = self.run_query(f"{pre} {q}")
+            if n >= TRUNC:
+                for dong in dongs:
+                    n2, _, _ = self.run_query(f"{pre} {dong} {q}")
+                    if n2 >= TRUNC:
+                        with self._lock:
                             self.truncated_leaf.append(f"{pre} {dong}")
+
+        jobs = [(region_prefix(sido, sgg), dongs) for sido, sggs in self.regions.items() for sgg, dongs in sggs.items()]
+        with ThreadPoolExecutor(self.region_workers) as ex:
+            list(ex.map(sgg_job, jobs))
 
 
 def main():
@@ -100,6 +108,7 @@ def main():
     ap.add_argument("--brands", default="")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--delay", type=float, default=0.2)
+    ap.add_argument("--region-workers", type=int, default=1)
     a = ap.parse_args()
     brands = json.load(open(os.path.join(ROOT, "pipeline", "brands.json"), encoding="utf-8"))
     regions = json.load(open(os.path.join(ROOT, "pipeline", "regions.json"), encoding="utf-8"))
@@ -115,7 +124,7 @@ def main():
 
     def one(b):
         t = time.time()
-        c = Collector(b, regions, a.delay, log)
+        c = Collector(b, regions, a.delay, log, a.region_workers)
         try:
             c.run()
         except Exception as e:  # 한 브랜드가 실패해도 다른 브랜드는 계속
