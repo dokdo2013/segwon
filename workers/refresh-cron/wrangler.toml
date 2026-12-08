@@ -5,4 +5,4 @@ workers_dev = true
 
 [triggers]
 # 매주 월요일 03:23 KST(일요일 18:23 UTC)
-crons = ["23 18 * * SUN", "41 11 8 12 *"] # 두 번째는 1회 확인용(2026-12-08 20:41 KST), 확인 뒤 지운다
+crons = ["23 18 * * SUN"]
