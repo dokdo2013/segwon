@@ -91,3 +91,15 @@ class BuildTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShardsTest(unittest.TestCase):
+    def test_plan_covers_all_and_isolates_heavy(self):
+        import shards
+        ids = ["cu", "gs25", "a", "b", "c", "d"]
+        w = {"cu": 18000, "gs25": 17000, "a": 3000, "b": 2000, "c": 1000, "d": 500}
+        out = shards.plan(ids, w, 3)
+        flat = [x for s in out for x in s]
+        self.assertEqual(sorted(flat), sorted(ids))
+        self.assertIn(["cu"], out)
+        self.assertIn(["gs25"], out)

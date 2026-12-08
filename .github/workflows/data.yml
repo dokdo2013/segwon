@@ -16,9 +16,52 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refresh:
+  # 1) 브랜드를 지난 지점 수 기준으로 10묶음으로 나눈다(편의점은 혼자). 한 작업에 다 넣으면 6시간 제한을 넘는다
+  #    (2026-12-08 run 48052224609: 340분에 CU·GS25·이마트 수집 전 취소).
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          git fetch --depth 1 origin data && git archive FETCH_HEAD public/data/meta.json | tar -x -C /tmp || true
+          M=$(python3 pipeline/shards.py --n 10 --meta /tmp/public/data/meta.json ${{ inputs.brands && format('--brands {0}', inputs.brands) || '' }})
+          echo "$M"
+          echo "matrix=$M" >> "$GITHUB_OUTPUT"
+
+  # 2) 묶음마다 따로 수집(작업마다 다른 러너·IP, 6시간 제한). 한 묶음이 실패해도 다른 묶음은 계속하고,
+  #    빠진 브랜드는 build가 원장을 그대로 둔다(no-file).
+  collect:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Collect (kakao map web search)
+        run: python pipeline/collect.py --brands "${{ matrix.brands }}" --workers 3 --region-workers 4
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-${{ matrix.shard }}
+          path: data/raw/kakao/*.jsonl
+          if-no-files-found: warn
+          retention-days: 7
+
+  # 3) 모은 원본을 합쳐 원장·정적 데이터를 만들고 배포한다
+  build:
+    needs: collect
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: write
       deployments: write
@@ -41,9 +84,13 @@ jobs:
           fi
           ls -la state 2>/dev/null || true
 
-      - name: Collect (kakao map web search)
-        run: python pipeline/collect.py --workers 6 ${{ inputs.brands && format('--brands {0}', inputs.brands) || '' }}
-        continue-on-error: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: raw-*
+          path: data/raw/kakao
+          merge-multiple: true
+      - name: Collected brands
+        run: ls data/raw/kakao | wc -l; ls data/raw/kakao
 
       - name: Reference counts
         run: python pipeline/refcount.py
