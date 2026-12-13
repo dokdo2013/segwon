@@ -15,15 +15,15 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@dokdo2013/hana-ui": "^0.3.0",
-    "@dokdo2013/hana-ui-react": "^0.3.0",
+    "@dokdo2013/hana-ui": "^0.3.2",
+    "@dokdo2013/hana-ui-react": "^0.3.2",
     "maplibre-gl": "^5.6.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",
-    "@dokdo2013/hana-ui-eslint": "^0.3.0",
+    "@dokdo2013/hana-ui-eslint": "^0.3.2",
     "@types/geojson": "^7946.0.16",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
