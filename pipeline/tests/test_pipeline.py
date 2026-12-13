@@ -103,3 +103,65 @@ class ShardsTest(unittest.TestCase):
         self.assertEqual(sorted(flat), sorted(ids))
         self.assertIn(["cu"], out)
         self.assertIn(["gs25"], out)
+
+
+class HexAndRankTest(unittest.TestCase):
+    def test_hex_roundtrip_and_vertices(self):
+        import hexgrid
+        lat, lng = 37.5665, 126.9780
+        q, r = hexgrid.latlng_to_hex(lat, lng)
+        clat, clng = hexgrid.hex_to_latlng(int(q), int(r))
+        # 육각형 중심은 원래 점과 외접 반경(515m) 이내
+        self.assertLess(abs(clat - lat) * 111.32, hexgrid.HEX_RADIUS_KM + 0.05)
+        self.assertLess(abs(clng - lng) * 111.32 * hexgrid.PROJ_COS, hexgrid.HEX_RADIUS_KM + 0.05)
+        q2, r2 = hexgrid.latlng_to_hex(float(clat), float(clng))
+        self.assertEqual((int(q), int(r)), (int(q2), int(r2)))
+        verts = hexgrid.hex_vertices_latlng(int(q), int(r))
+        self.assertEqual(len(verts), 6)
+
+    def test_rank_synthetic_pipeline(self):
+        import rank
+        tmp = tempfile.mkdtemp()
+        try:
+            adm_doc = {
+                "version": "2026-10-01",
+                "source": "test",
+                "adms": [
+                    {
+                        "i": 0, "cd": "1101053000", "nm": "서울특별시 종로구 사직동",
+                        "sido": "서울특별시", "sgg": "종로구", "dong": "사직동",
+                        "lat": 37.575, "lng": 126.97,
+                        "bbox": [126.96, 37.56, 126.99, 37.59],
+                        "polys": [[[[126.96, 37.56], [126.99, 37.56], [126.99, 37.59], [126.96, 37.59], [126.96, 37.56]]]],
+                    },
+                    {
+                        "i": 1, "cd": "2623052000", "nm": "부산광역시 부산진구 부전2동",
+                        "sido": "부산광역시", "sgg": "부산진구", "dong": "부전2동",
+                        "lat": 35.155, "lng": 129.06,
+                        "bbox": [129.04, 35.14, 129.08, 35.17],
+                        "polys": [[[[129.04, 35.14], [129.08, 35.14], [129.08, 35.17], [129.04, 35.17], [129.04, 35.14]]]],
+                    },
+                ],
+            }
+            live = [
+                {"key": "mcdonalds:1", "brand": "mcdonalds", "name": "맥도날드 서면", "lat": 35.155, "lng": 129.06, "addr": "부산 부산진구 서전로 1", "status": "active"},
+                {"key": "costco:1", "brand": "costco", "name": "코스트코 서면", "lat": 35.1555, "lng": 129.0605, "addr": "부산 부산진구 서전로 2", "status": "active"},
+                {"key": "mcdonalds:2", "brand": "mcdonalds", "name": "맥도날드 사직", "lat": 37.575, "lng": 126.97, "addr": "서울 종로구 사직로 1", "status": "active"},
+            ]
+            out_r = os.path.join(tmp, "rank")
+            out_a = os.path.join(tmp, "adm")
+            prev = {"date": "2026-12-01", "spots": {}, "dongs": {"2623052000": 2, "1101053000": 1}, "sgg": {}}
+            summary, dongs, _ = rank.build_ranking(BRANDS, live, adm_doc, "2026-12-08", prev, out_r, out_a, log=lambda *a: None)
+            self.assertEqual(summary["spots"][0]["segwon"], 2)
+            self.assertEqual(summary["spots"][0]["dong"], "부전2동")
+            self.assertEqual(len(dongs), 2)
+            by_cd = {d["cd"]: d for d in dongs}
+            self.assertEqual(by_cd["2623052000"]["rank"], 1)
+            self.assertEqual(by_cd["2623052000"]["delta"], 1)  # 2위 → 1위 (+1)
+            self.assertEqual(by_cd["1101053000"]["rank"], 2)
+            self.assertEqual(by_cd["1101053000"]["delta"], -1)  # 1위 → 2위 (-1)
+            self.assertTrue(os.path.exists(os.path.join(out_r, "summary.json")))
+            self.assertTrue(os.path.exists(os.path.join(out_r, "dongs.json")))
+            self.assertGreater(len(summary["adm_cells"]), 0)
+        finally:
+            shutil.rmtree(tmp)

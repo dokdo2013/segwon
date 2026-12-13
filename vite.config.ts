@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
-const LEGACY_HTML_ROUTES = ["about.html", "terms.html", "privacy.html", "location.html"];
+const LEGACY_HTML_ROUTES = ["ranking.html", "about.html", "terms.html", "privacy.html", "location.html"];
 
 function spaLegacyHtmlPlugin() {
   return {

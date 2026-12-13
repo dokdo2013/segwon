@@ -86,6 +86,26 @@ export function AboutPage() {
             },
             { label: "장소 검색", value: "카카오맵 검색, OpenStreetMap Nominatim" },
             {
+              label: "행정동 경계",
+              value: (
+                <Text variant="body" color="primary">
+                  통계청{" "}
+                  <Link href="https://sgis.kostat.go.kr" target="_blank" rel="noopener noreferrer">
+                    SGIS
+                  </Link>{" "}
+                  공공누리 제1유형 (가공{" "}
+                  <Link href="https://github.com/vuski/admdongkor" target="_blank" rel="noopener noreferrer">
+                    vuski/admdongkor
+                  </Link>
+                  , CC BY 4.0, 2026-10-01 기준)
+                </Text>
+              ),
+            },
+            {
+              label: "랭킹 기준",
+              value: "도보 10분 반경(515m) 정육각형 구역 스팟(인접 1링 중복 제거) 및 전국 3,559개 행정동별 최고점·생활권 중앙값",
+            },
+            {
               label: "오픈소스",
               value: (
                 <Link href="https://github.com/dokdo2013/segwon" target="_blank" rel="noopener noreferrer">

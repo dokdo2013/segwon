@@ -1,5 +1,5 @@
 // 네이버 지도(NCP Maps JavaScript API v3) 구현.
-import { DEFAULT_CENTER, esc, pinHtml, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
+import { DEFAULT_CENTER, esc, pinHtml, type HexOverlay, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
 
 declare global {
   interface Window {
@@ -76,6 +76,7 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
 
   const pinMarkers: Partial<Record<PinId, any>> = {};
   let rings: any[] = [];
+  let hexes: any[] = [];
   let dots: any[] = [];
   const info = new N.InfoWindow({ content: "", borderWidth: 0, backgroundColor: "transparent", disableAnchor: true, pixelOffset: new N.Point(0, -8) });
   let overlayClickAt = 0;
@@ -110,9 +111,22 @@ export async function createNaverMap(container: string, key: string): Promise<Ma
       pinMarkers[id]?.setMap(null);
       delete pinMarkers[id];
     },
-    setOverlays(rs: Ring[], ds: StoreDot[]) {
-      for (const o of [...rings, ...dots]) o.setMap(null);
+    setOverlays(rs: Ring[], ds: StoreDot[], hs: HexOverlay[] = []) {
+      for (const o of [...rings, ...hexes, ...dots]) o.setMap(null);
       info.close();
+      hexes = hs.map(
+        (h) =>
+          new N.Polygon({
+            map,
+            paths: [h.vertices.map(([lat, lng]) => new N.LatLng(lat, lng))],
+            strokeColor: h.color,
+            strokeOpacity: 0.9,
+            strokeWeight: 2,
+            fillColor: h.color,
+            fillOpacity: h.fillOpacity,
+            clickable: false,
+          }),
+      );
       rings = rs.map(
         (r) =>
           new N.Circle({
