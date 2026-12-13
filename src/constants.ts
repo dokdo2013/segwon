@@ -1,5 +1,6 @@
 import type { Tone } from "@dokdo2013/hana-ui-react";
 import type { BrandResult, Tier } from "./geo";
+import type { LocationRankInfo } from "./ranking";
 
 export const CATEGORY_LABELS: Record<string, string> = {
   conv: "편의점",
@@ -61,6 +62,10 @@ export interface Pin {
   lng: number;
   title: string;
   results?: BrandResult[];
+  /** 전국 생활권 상위 % 및 최신 행정동 순위 */
+  rankInfo?: LocationRankInfo | null;
+  /** 스팟 랭킹에서 진입했을 때 지도에 표시할 육각형 axial 좌표 */
+  spotHex?: [number, number] | null;
   /** 기기 위치(내 위치)로 고른 핀: 주소창·서버로 좌표를 보내지 않는다 */
   mine?: boolean;
 }

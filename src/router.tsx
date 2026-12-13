@@ -1,9 +1,10 @@
 import * as React from "react";
 
-export type AppRoute = "map" | "about" | "terms" | "privacy" | "location";
+export type AppRoute = "map" | "ranking" | "about" | "terms" | "privacy" | "location";
 
 export function matchRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/ranking" || clean === "/ranking.html") return "ranking";
   if (clean === "/about" || clean === "/about.html") return "about";
   if (clean === "/terms" || clean === "/terms.html") return "terms";
   if (clean === "/privacy" || clean === "/privacy.html") return "privacy";

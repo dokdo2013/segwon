@@ -5,6 +5,7 @@ export function MapStage({
   onZoomIn,
   onZoomOut,
   onLocate,
+  onOpenRanking,
   onOpenAbout,
   mobileHeaderHeight,
   isMobile,
@@ -13,6 +14,7 @@ export function MapStage({
   onZoomIn: () => void;
   onZoomOut: () => void;
   onLocate: () => void;
+  onOpenRanking: () => void;
   onOpenAbout: () => void;
   mobileHeaderHeight?: number;
   isMobile: boolean;
@@ -51,6 +53,18 @@ export function MapStage({
         <div className="sg-map-control-group">
           <IconButton label="내 위치" size="md" variant="plain" disabled={locating} onClick={onLocate}>
             {locating ? <Spinner size="xs" /> : <Icon name="crosshair" size="sm" />}
+          </IconButton>
+          <IconButton
+            label="전국 랭킹"
+            size="md"
+            variant="plain"
+            href="/ranking"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenRanking();
+            }}
+          >
+            <Icon name="crown" size="sm" />
           </IconButton>
           <IconButton
             label="기준과 출처"

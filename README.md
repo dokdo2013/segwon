@@ -5,7 +5,7 @@
 
 - 서비스: https://segwon.kr
 - 전국 어디든(제주·울릉·백령 포함) 위치를 고르면 60여 개 브랜드의 결과가 나옵니다.
-- 두 위치 비교, 결과 링크 공유, 브랜드 분류별 보기.
+- 두 위치 비교, 결과 링크 공유, 브랜드 분류별 보기, 전국 육각형 스팟·행정동 랭킹(`/ranking`).
 - 광고·회원가입·개인정보 수집 없음.
 
 ## 판정 기준
@@ -50,13 +50,15 @@
 - `public/data/t/<ty>_<tx>.json`: 약 5.5km 타일마다 지점 목록. 점 주변 **반경 3km 안**은 타일만으로 정확합니다.
 - `public/data/f/<cy>_<cx>.json`: 큰 격자(약 28km)마다 "반경 3km 안에 지점이 없을 수 있는" 브랜드의 최근접 후보.
   0.01° 표본점의 최근접 거리 d에 표본 간격 여유 2h를 더한 반경 안 지점을 모두 넣어, 격자 안 어느 점이든 최근접이 후보에 들어 있음을 보장합니다.
+- `public/data/rank/summary.json`, `dongs.json`: 전국 육각형 구역(외접 반경 515.4m, 도보 10분 반경 일치, 인접 1링 중복 제거) 스팟 TOP 100과 최신 행정동(2026-10-01 기준 3,559동)·시군구 랭킹.
+- `public/data/adm/<cy>_<cx>.json`: 큰 격자별 경량 행정동 경계(좌표 → 행정동 오프라인 판정).
 - [`pipeline/verify.py`](pipeline/verify.py)가 무작위 점 수천 개로 "타일+후보" 결과와 전수 탐색 결과가 같은지 검사합니다(배포 전 필수).
 - API: `GET /api/segwon?lat=37.5665&lng=126.978` (Cloudflare Pages Function, 화면과 같은 계산 코드 [`src/geo.ts`](src/geo.ts)).
 
 ## 구조
 
 ```
-pipeline/   수집(collect.py)·원장/정적 데이터(build.py)·검증(verify.py)·참조 수(refcount.py)
+pipeline/   수집(collect.py)·원장/정적 데이터(build.py)·랭킹(rank.py)·검증(verify.py)·참조 수(refcount.py)
 src/        웹(Vite + TypeScript, 지도 네이버 지도 NCP Maps JS v3, 실패 시 MapLibre + OpenFreeMap/OSM)
 functions/  Cloudflare Pages Functions(/api/segwon, /api/search, /api/reverse)
 ```
@@ -78,5 +80,5 @@ npm ci && npm run dev
 
 ## 라이선스
 
-코드 MIT. 지도 © NAVER Corp.(네이버 지도), 대체 지도 © OpenStreetMap 기여자, OpenFreeMap. 지점 정보는 공개 웹 검색 결과를 정리한 것으로 정확성을 보장하지 않습니다.
+코드 MIT. 지도 © NAVER Corp.(네이버 지도), 대체 지도 © OpenStreetMap 기여자, OpenFreeMap. 행정동 경계는 통계청 통계지리정보서비스(SGIS, 공공누리 제1유형) 원자료를 가공한 [vuski/admdongkor](https://github.com/vuski/admdongkor)(CC BY 4.0, 2026-10-01 기준)를 사용합니다. 지점 정보는 공개 웹 검색 결과를 정리한 것으로 정확성을 보장하지 않습니다.
 잘못된 지점·폐점 제보는 이슈로 남겨 주세요.

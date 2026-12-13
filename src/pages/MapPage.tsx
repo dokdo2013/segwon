@@ -12,7 +12,9 @@ import {
 import { SegwonData } from "../data";
 import { BRAND_UI } from "../brand-ui";
 import { fmtDistance, fmtWalk, summarize, tierRadiusKm, type Meta, type Store } from "../geo";
-import { createMap, readCssToken, type MapView, type PinId, type Ring, type StoreDot } from "../mapview";
+import { hexVertices } from "../hex";
+import { createMap, readCssToken, type HexOverlay, type MapView, type PinId, type Ring, type StoreDot } from "../mapview";
+import { fmtTopPercent, RankingStore } from "../ranking";
 import type { Pin, SearchHit } from "../constants";
 import { useRouter } from "../router";
 import { PlaceSearch } from "../components/PlaceSearch";
@@ -46,6 +48,12 @@ function parsePt(v: string | null): [number, number] | null {
   return Number.isFinite(la) && Number.isFinite(ln) ? [la, ln] : null;
 }
 
+function parseHex(v: string | null): [number, number] | null {
+  if (!v) return null;
+  const [q, r] = v.split(",").map(Number);
+  return Number.isInteger(q) && Number.isInteger(r) ? [q, r] : null;
+}
+
 function fmtPt(p: Pin) {
   return `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
 }
@@ -72,6 +80,7 @@ export function MapPage() {
   const mobileTopRef = React.useRef<HTMLDivElement>(null);
   const mapRef = React.useRef<MapView | null>(null);
   const dataRef = React.useRef<SegwonData | null>(null);
+  const rankRef = React.useRef<RankingStore | null>(null);
   const activeRef = React.useRef<PinId>("a");
   const pinsRef = React.useRef<Partial<Record<PinId, Pin>>>({});
   const isMobileRef = React.useRef(isMobile);
@@ -99,6 +108,7 @@ export function MapPage() {
     if (nextPins.a && (!nextPins.a.mine || includeMine)) {
       u.searchParams.set("a", fmtPt(nextPins.a));
       if (nextPins.a.title) u.searchParams.set("an", nextPins.a.title.slice(0, 40));
+      if (nextPins.a.spotHex) u.searchParams.set("hex", `${nextPins.a.spotHex[0]},${nextPins.a.spotHex[1]}`);
     }
     if (nextPins.b && (!nextPins.b.mine || includeMine)) {
       u.searchParams.set("b", fmtPt(nextPins.b));
@@ -113,13 +123,18 @@ export function MapPage() {
       if (!m || !curMeta) return;
       const color3 = readCssToken("--color-success", "currentColor");
       const color10 = readCssToken("--color-accent", "currentColor");
+      const colorHex = readCssToken("--color-violet", "currentColor");
       const fallbackDot = readCssToken("--color-text-secondary", "currentColor");
       const rings: Ring[] = [];
+      const hexes: HexOverlay[] = [];
       const dots: StoreDot[] = [];
 
       for (const id of ["a", "b"] as PinId[]) {
         const p = curPins[id];
         if (!p) continue;
+        if (p.spotHex) {
+          hexes.push({ vertices: hexVertices(p.spotHex[0], p.spotHex[1]), color: colorHex, fillOpacity: 0.08 });
+        }
         rings.push({ lat: p.lat, lng: p.lng, km: tierRadiusKm(10), color: color10, fillOpacity: 0.1, dash: true });
         rings.push({ lat: p.lat, lng: p.lng, km: tierRadiusKm(3), color: color3, fillOpacity: 0.14, dash: false });
         for (const r of p.results ?? []) {
@@ -136,7 +151,7 @@ export function MapPage() {
           });
         }
       }
-      m.setOverlays(rings, dots);
+      m.setOverlays(rings, dots, hexes);
     },
     [],
   );
@@ -163,10 +178,18 @@ export function MapPage() {
   }, [syncUrl]);
 
   const setPin = React.useCallback(
-    async (id: PinId, lat: number, lng: number, title: string, fly = false, mine = false) => {
+    async (
+      id: PinId,
+      lat: number,
+      lng: number,
+      title: string,
+      fly = false,
+      mine = false,
+      spotHex: [number, number] | null = null,
+    ) => {
       const d = dataRef.current;
       if (!d) return;
-      const pin: Pin = { lat, lng, title, mine };
+      const pin: Pin = { lat, lng, title, mine, spotHex };
       mapRef.current?.setPin(id, lat, lng, (la, ln) => {
         void setPin(id, la, ln, "옮긴 위치");
       });
@@ -206,6 +229,21 @@ export function MapPage() {
       if (title === "고른 위치" || title === "옮긴 위치") {
         void reverseName(id, pin);
       }
+
+      const rkStore = rankRef.current;
+      if (rkStore && pin.results) {
+        const segCount = summarize(d.meta, pin.results).segwon.length;
+        void rkStore.lookupLocation(lat, lng, segCount).then((info) => {
+          if (!info) return;
+          setPins((prev) => {
+            const cur = prev[id];
+            if (!cur || cur.lat !== pin.lat || cur.lng !== pin.lng) return prev;
+            const fallbackTitle =
+              (cur.title === "고른 위치" || cur.title === "옮긴 위치") && info.dong ? info.dong.nm : cur.title;
+            return { ...prev, [id]: { ...cur, title: fallbackTitle, rankInfo: info } };
+          });
+        });
+      }
     },
     [reverseName, syncUrl],
   );
@@ -229,6 +267,7 @@ export function MapPage() {
         const d = await SegwonData.load((p) => fetch(p));
         if (cancelled) return;
         dataRef.current = d;
+        rankRef.current = new RankingStore((p) => fetch(p));
         setMeta(d.meta);
       } catch {
         if (!cancelled) setError("데이터 불러오기 실패");
@@ -240,7 +279,8 @@ export function MapPage() {
       const q = new URLSearchParams(window.location.search);
       const a = parsePt(q.get("a"));
       const b = parsePt(q.get("b"));
-      if (a) await setPin("a", a[0], a[1], q.get("an") || "공유 위치", !b);
+      const hex = parseHex(q.get("hex"));
+      if (a) await setPin("a", a[0], a[1], q.get("an") || "공유 위치", !b, false, hex);
       if (b) {
         await setPin("b", b[0], b[1], q.get("bn") || "비교 위치");
         setActive("b");
@@ -325,12 +365,15 @@ export function MapPage() {
     if (a?.results) {
       const s = summarize(meta, a.results);
       const top = s.segwon.slice(0, 6).map((r) => meta.brands[r.brand].label).join(", ");
-      parts.push(`${b ? "A " : ""}${a.title}: ${s.segwon.length}세권${top ? ` (${top})` : ""}`);
+      const rk = a.rankInfo?.spotTopPct != null ? ` · 전국 ${fmtTopPercent(a.rankInfo.spotTopPct)}` : "";
+      const drk = a.rankInfo?.dong ? ` (${a.rankInfo.dong.dong} 전국 ${a.rankInfo.dong.rank}위)` : "";
+      parts.push(`${b ? "A " : ""}${a.title}: ${s.segwon.length}세권${rk}${drk}${top ? ` [${top}]` : ""}`);
     }
     if (b?.results) {
       const s = summarize(meta, b.results);
       const top = s.segwon.slice(0, 6).map((r) => meta.brands[r.brand].label).join(", ");
-      parts.push(`B ${b.title}: ${s.segwon.length}세권${top ? ` (${top})` : ""}`);
+      const rk = b.rankInfo?.spotTopPct != null ? ` · 전국 ${fmtTopPercent(b.rankInfo.spotTopPct)}` : "";
+      parts.push(`B ${b.title}: ${s.segwon.length}세권${rk}${top ? ` [${top}]` : ""}`);
     }
     setShareInfo({
       text: `몇세권\n${parts.join("\n")}`,
@@ -411,6 +454,18 @@ export function MapPage() {
           end={
             <div className="sg-bar-actions">
               {modeControl}
+              <Button
+                variant="ghost"
+                size="sm"
+                href="/ranking"
+                icon={<Icon name="crown" size="sm" />}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/ranking");
+                }}
+              >
+                랭킹
+              </Button>
               <IconButton
                 label="기준과 출처"
                 size="md"
@@ -456,6 +511,7 @@ export function MapPage() {
           onZoomIn={() => mapRef.current?.zoomBy(1)}
           onZoomOut={() => mapRef.current?.zoomBy(-1)}
           onLocate={handleLocateClick}
+          onOpenRanking={() => navigate("/ranking")}
           onOpenAbout={() => navigate("/about")}
           mobileHeaderHeight={mobileHeaderH}
           isMobile={isMobile}

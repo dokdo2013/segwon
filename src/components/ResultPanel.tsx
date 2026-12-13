@@ -19,6 +19,7 @@ import {
   Text,
 } from "@dokdo2013/hana-ui-react";
 import { fmtDistance, fmtWalk, summarize, type BrandResult, type Meta, type Store } from "../geo";
+import { fmtTopPercent, shortSido } from "../ranking";
 import {
   BUNDLE_TO_CATEGORY,
   CATEGORY_LABELS,
@@ -78,6 +79,7 @@ export function ResultPanel({
       )}
       <nav className="sg-footer-links" aria-label="서비스 정보">
         {[
+          { to: "/ranking", label: "전국 랭킹" },
           { to: "/about", label: "기준과 출처" },
           { to: "/terms", label: "이용약관" },
           { to: "/privacy", label: "개인정보처리방침" },
@@ -137,9 +139,23 @@ export function ResultPanel({
           icon={<Icon name="map-pin" size="lg" />}
           title="지도를 눌러 위치 선택"
           action={
-            <Button variant="secondary" size="md" icon={<Icon name="crosshair" size="sm" />} onClick={onLocate}>
-              내 위치
-            </Button>
+            <div className="sg-hello-actions">
+              <Button variant="secondary" size="md" icon={<Icon name="crosshair" size="sm" />} onClick={onLocate}>
+                내 위치
+              </Button>
+              <Button
+                variant="outline"
+                size="md"
+                href="/ranking"
+                icon={<Icon name="crown" size="sm" />}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate("/ranking");
+                }}
+              >
+                전국 랭킹
+              </Button>
+            </div>
           }
         />
         <div className="sg-hello-tiers" aria-label="세권 기준">
@@ -240,7 +256,17 @@ export function ResultPanel({
                 {activeA.title}
               </Text>
             </div>
-            <Stat label="10분 세권" value={sa.segwon.length} unit="세권" note={`${winA}개 가까움`} size="md" />
+            <Stat
+              label="10분 세권"
+              value={sa.segwon.length}
+              unit="세권"
+              note={
+                activeA.rankInfo?.spotTopPct != null
+                  ? `${winA}개 가까움 · ${fmtTopPercent(activeA.rankInfo.spotTopPct)}`
+                  : `${winA}개 가까움`
+              }
+              size="md"
+            />
           </Card>
           <Card variant="inset" size="sm">
             <div className="sg-cmp-place-head">
@@ -251,7 +277,17 @@ export function ResultPanel({
                 {activeB.title}
               </Text>
             </div>
-            <Stat label="10분 세권" value={sb.segwon.length} unit="세권" note={`${winB}개 가까움`} size="md" />
+            <Stat
+              label="10분 세권"
+              value={sb.segwon.length}
+              unit="세권"
+              note={
+                activeB.rankInfo?.spotTopPct != null
+                  ? `${winB}개 가까움 · ${fmtTopPercent(activeB.rankInfo.spotTopPct)}`
+                  : `${winB}개 가까움`
+              }
+              size="md"
+            />
           </Card>
         </div>
 
@@ -375,6 +411,48 @@ export function ResultPanel({
           <Stat label="배달 추정" value={summary.delivery.length} unit="개" tone="warning" size="md" />
         </StatGroup>
       </Card>
+
+      {pin.rankInfo && (
+        <List variant="inset" aria-label="전국 순위">
+          <ListRow
+            density="compact"
+            leading={<Icon name="crown" size="sm" />}
+            leadingSize="sm"
+            onClick={() => {
+              const dong = pin.rankInfo?.dong;
+              onNavigate(dong ? `/ranking?tab=dongs&q=${encodeURIComponent(dong.dong)}` : "/ranking");
+            }}
+            title={
+              <span className="sg-row-title-wrap">
+                {pin.rankInfo.spotTopPct !== null && (
+                  <Tag tone="accent" size="sm">
+                    전국 {fmtTopPercent(pin.rankInfo.spotTopPct)}
+                  </Tag>
+                )}
+                <Text variant="label" weight="semibold" truncate>
+                  {pin.rankInfo.dong
+                    ? `${shortSido(pin.rankInfo.dong.sido)} ${pin.rankInfo.dong.sgg} ${pin.rankInfo.dong.dong}`
+                    : "전국 몇세권 랭킹"}
+                </Text>
+              </span>
+            }
+            subtitle={
+              pin.rankInfo.dong ? (
+                <Text variant="caption" color="secondary" truncate>
+                  동네 전국 {pin.rankInfo.dong.rank.toLocaleString("ko-KR")}위 /{" "}
+                  {pin.rankInfo.dongTotal.toLocaleString("ko-KR")}동 ({fmtTopPercent(pin.rankInfo.dongTopPct)}) ·{" "}
+                  {shortSido(pin.rankInfo.dong.sido)} {pin.rankInfo.dong.sido_rank}위
+                </Text>
+              ) : (
+                <Text variant="caption" color="secondary">
+                  전국 생활권 {pin.rankInfo.spotTotal.toLocaleString("ko-KR")}개 육각형 구역 기준
+                </Text>
+              )
+            }
+            trailing={<Icon name="chevron-right" size="sm" />}
+          />
+        </List>
+      )}
 
       {summary.groups.length > 0 && (
         <div className="sg-section-block">

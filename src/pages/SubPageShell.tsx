@@ -3,6 +3,7 @@ import { AppShell, Button, Icon, Link, PageHeader, Text } from "@dokdo2013/hana-
 import { useRouter } from "../router";
 
 const NAV_ITEMS = [
+  { to: "/ranking", label: "전국 랭킹" },
   { to: "/about", label: "기준과 출처" },
   { to: "/terms", label: "이용약관" },
   { to: "/privacy", label: "개인정보처리방침" },
@@ -12,10 +13,12 @@ const NAV_ITEMS = [
 export function SubPageShell({
   title,
   subtitle,
+  maxWidth = "narrow",
   children,
 }: {
   title: string;
   subtitle?: string;
+  maxWidth?: "narrow" | "wide";
   children: React.ReactNode;
 }) {
   const { pathname, navigate } = useRouter();
@@ -26,7 +29,7 @@ export function SubPageShell({
 
   return (
     <AppShell
-      maxWidth="narrow"
+      maxWidth={maxWidth}
       bar={
         <AppShell.Bar
           start={

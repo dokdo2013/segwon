@@ -2,7 +2,7 @@
 import maplibregl, { type GeoJSONSource } from "maplibre-gl";
 import type { Feature, FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { DEFAULT_CENTER, esc, pinHtml, readCssToken, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
+import { DEFAULT_CENTER, esc, pinHtml, readCssToken, type HexOverlay, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
 
 const emptyFc = (): FeatureCollection => ({ type: "FeatureCollection", features: [] });
 
@@ -13,6 +13,16 @@ function circle(r: Ring): Feature {
     pts.push([r.lng + (r.km / (111.32 * Math.cos((r.lat * Math.PI) / 180))) * Math.cos(t), r.lat + (r.km / 111.32) * Math.sin(t)]);
   }
   return { type: "Feature", properties: { color: r.color, fop: r.fillOpacity, dash: r.dash ? 1 : 0 }, geometry: { type: "Polygon", coordinates: [pts] } };
+}
+
+function hexFeature(h: HexOverlay): Feature {
+  const pts: [number, number][] = h.vertices.map(([lat, lng]) => [lng, lat]);
+  if (pts.length > 0) pts.push(pts[0]);
+  return {
+    type: "Feature",
+    properties: { color: h.color, fop: h.fillOpacity },
+    geometry: { type: "Polygon", coordinates: [pts] },
+  };
 }
 
 export async function createOsmMap(container: string): Promise<MapView> {
@@ -29,8 +39,11 @@ export async function createOsmMap(container: string): Promise<MapView> {
       map.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:ko"], ["get", "name"]]);
     }
   }
+  map.addSource("hexes", { type: "geojson", data: emptyFc() });
   map.addSource("rings", { type: "geojson", data: emptyFc() });
   map.addSource("stores", { type: "geojson", data: emptyFc() });
+  map.addLayer({ id: "hexes-fill", type: "fill", source: "hexes", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "fop"] } });
+  map.addLayer({ id: "hexes-line", type: "line", source: "hexes", paint: { "line-color": ["get", "color"], "line-width": 2 } });
   map.addLayer({ id: "rings-fill", type: "fill", source: "rings", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "fop"] } });
   map.addLayer({
     id: "rings-line",
@@ -92,7 +105,8 @@ export async function createOsmMap(container: string): Promise<MapView> {
       markers[id]?.remove();
       delete markers[id];
     },
-    setOverlays(rs: Ring[], ds: StoreDot[]) {
+    setOverlays(rs: Ring[], ds: StoreDot[], hs: HexOverlay[] = []) {
+      (map.getSource("hexes") as GeoJSONSource).setData({ type: "FeatureCollection", features: hs.map(hexFeature) });
       (map.getSource("rings") as GeoJSONSource).setData({ type: "FeatureCollection", features: rs.map(circle) });
       (map.getSource("stores") as GeoJSONSource).setData({
         type: "FeatureCollection",
