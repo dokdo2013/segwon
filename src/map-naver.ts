@@ -1,7 +1,6 @@
 // 네이버 지도(NCP Maps JavaScript API v3) 구현.
 import { DEFAULT_CENTER, esc, pinHtml, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
   interface Window {
     naver?: any;

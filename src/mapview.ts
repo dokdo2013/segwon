@@ -37,11 +37,18 @@ export const DEFAULT_CENTER: [number, number] = [37.5665, 126.978];
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** 위치 핀(Juice 지도 핀: 흰 물방울 + 점). A는 기본 색, B는 비교용 라벤더. */
+export function readCssToken(name: string, fallback: string): string {
+  if (typeof document === "undefined") return fallback;
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
+
+/** 위치 핀(Hana UI 시맨틱 토큰 색 사용). A는 기본 텍스트/액센트, B는 바이올렛. */
 export function pinHtml(id: PinId): string {
-  const stroke = id === "a" ? "#bb8177" : "#080808";
-  const dot = id === "a" ? "#c48b80" : "#c9b6ff";
-  return `<div class="pin pin-${id}"><svg viewBox="-1 -1 40 46" aria-label="${id.toUpperCase()} 위치"><path d="M19 0 C8 0 0 8 0 18 C0 30 19 44 19 44 C19 44 38 30 38 18 C38 8 30 0 19 0 Z" fill="#ffffff" stroke="${stroke}" stroke-width="2"/><circle cx="19" cy="18" r="6" fill="${dot}"/></svg></div>`;
+  const fill = readCssToken("--color-surface", "currentColor");
+  const stroke = readCssToken(id === "a" ? "--color-text-primary" : "--color-violet", "currentColor");
+  const dot = readCssToken(id === "a" ? "--color-accent" : "--color-violet", "currentColor");
+  return `<div class="sg-pin sg-pin-${id}"><svg viewBox="-1 -1 40 46" aria-label="${id.toUpperCase()} 위치"><path d="M19 0 C8 0 0 8 0 18 C0 30 19 44 19 44 C19 44 38 30 38 18 C38 8 30 0 19 0 Z" fill="${fill}" stroke="${stroke}" stroke-width="2"/><circle cx="19" cy="18" r="6" fill="${dot}"/></svg></div>`;
 }
 
 /** 네이버 지도 Client ID: 빌드 때 VITE_NCP_MAP_KEY_ID. 공개 키(서비스 URL로 제한된다). */
@@ -60,7 +67,8 @@ export async function createMap(container: string): Promise<MapView> {
       return m;
     } catch (e) {
       console.warn("네이버 지도를 쓰지 못해 OSM 지도로 바꿉니다:", e);
-      document.getElementById(container)!.innerHTML = "";
+      const el = document.getElementById(container);
+      if (el) el.innerHTML = "";
     }
   }
   const { createOsmMap } = await import("./map-osm");

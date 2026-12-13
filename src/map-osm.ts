@@ -2,7 +2,7 @@
 import maplibregl, { type GeoJSONSource } from "maplibre-gl";
 import type { Feature, FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { DEFAULT_CENTER, esc, pinHtml, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
+import { DEFAULT_CENTER, esc, pinHtml, readCssToken, type MapView, type PinId, type Ring, type StoreDot } from "./mapview";
 
 const emptyFc = (): FeatureCollection => ({ type: "FeatureCollection", features: [] });
 
@@ -50,7 +50,12 @@ export async function createOsmMap(container: string): Promise<MapView> {
     id: "stores-dot",
     type: "circle",
     source: "stores",
-    paint: { "circle-radius": 4.5, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 },
+    paint: {
+      "circle-radius": 4.5,
+      "circle-color": ["get", "color"],
+      "circle-stroke-color": readCssToken("--color-surface", "currentColor"),
+      "circle-stroke-width": 1.5,
+    },
   });
   map.on("click", "stores-dot", (e) => {
     const f = e.features?.[0];
