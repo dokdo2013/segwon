@@ -26,6 +26,12 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Typecheck (web + Pages Functions)
         run: npm run typecheck
+      - name: ESLint (Hana UI strict)
+        run: npm run lint
+      - name: Stylelint (semantic tokens)
+        run: npm run lint:css
+      - name: Hana UI audit
+        run: npm run audit:ui
       - name: Unit tests (web)
         run: npm test
       - name: Unit tests (pipeline)
