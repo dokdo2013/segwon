@@ -144,7 +144,7 @@ body,
 /* Hana UI medium breakpoint · side panel sm 360 (guidelines/layout.md, --panel-sm) */
 @media (min-width: 840px) {
   .sg-workspace {
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 1fr) var(--panel-sm);
   }
 
   .sg-side-panel {

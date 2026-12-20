@@ -32,6 +32,8 @@ jobs:
         run: npm run lint:css
       - name: Hana UI audit
         run: npm run audit:ui
+      - name: 너비 기준 검사(Hana UI layout.md)
+        run: npm run lint:layout
       - name: Unit tests (web)
         run: npm test
       - name: Unit tests (pipeline)
